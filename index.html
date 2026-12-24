@@ -18,6 +18,26 @@ button{min-height:44px;padding:10px 18px;border:0;border-radius:5px;background:v
 @media(max-width:600px){.field{grid-column:span 6}.wide{grid-column:span 12}th,td{padding:7px 5px;font-size:.79rem}}
 [hidden]{display:none!important}
 .body-stage{margin:20px 0 24px;border:1px solid var(--line);background:#fffdf8;border-radius:8px;overflow:hidden}.body-stage h3{font:normal 1.4rem Georgia,serif;color:var(--wine);margin:16px 18px}.figure-labels{display:grid;grid-template-columns:1fr 1fr;text-align:center;gap:8px;padding:7px 12px 13px}.figure-labels strong,.figure-labels span{display:block}.figure-labels span{font-size:.88rem;color:var(--muted)}.figure-labels div:first-child strong{color:var(--wine)}.figure-labels div:last-child strong{color:var(--olive)}#figures{width:100%;height:auto;display:block}.view-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 16px}.view-controls label{display:flex;align-items:center;gap:9px;flex:1;min-width:160px;font-size:.88rem;font-weight:650}.view-controls input{accent-color:var(--wine);padding:0}.view-controls button{border:1px solid var(--line);background:#fbf3e8;color:var(--wine);min-height:36px;padding:4px 11px;font-size:.85rem}.view-controls button:hover{background:#f1dfd2}.body-stage .note{margin:10px 18px 16px}
+
+.body-stage{background:white}
+#figures{background:linear-gradient(to right,#f4f8f7 49.9%,#e1e6e5 50%,#fafbfa 50.1%)}
+.figure-labels div:first-child strong{color:#135f5c}
+.figure-labels div:last-child strong{color:#474f50}
+.view-controls button[aria-pressed=true]{background:#285b58;color:#fff;border-color:#285b58}
+#degrees{min-width:38px;font-variant-numeric:tabular-nums}
+#legend,#legend label{display:flex;align-items:center;gap:9px}
+#legend{justify-content:space-between;flex-wrap:wrap;margin:0 18px 14px;font-size:.86rem}
+#legend input{width:17px;min-height:17px;height:17px;accent-color:#145855;margin:0}
+#legend span{color:#555}
+#legend span:before{content:"";display:inline-block;width:26px;margin:0 7px 4px 0;border-top:2px dashed #006b65}
+#legend:has(input:not(:checked)) span{display:none}
+#metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(218px,100%),1fr));gap:10px;margin:15px 18px}
+.metric{display:grid;gap:3px;padding:12px 15px;background:#f6f6f4;border-radius:6px;font-size:.91rem;overflow-wrap:anywhere}
+.metric span:first-child{font-weight:650}
+.metric span:nth-child(2){color:#52575a}
+.metric.outside{background:#e8f3f1;border-left:3px solid #277771}
+.metric.outside span:last-child{font-weight:700;color:#135f5c}
+@media(max-width:540px){.view-controls label{flex-basis:100%}.figure-labels{font-size:.85rem}.view-controls button{flex:1}.figure-labels span{font-size:.8rem}}
 </style>
 </head>
 <body>
@@ -45,9 +65,14 @@ button{min-height:44px;padding:10px 18px;border:0;border-radius:5px;background:v
 <p id="person"></p>
 <section id="body-stage" class="body-stage" aria-labelledby="body-title">
 <h3 id="body-title">3D body comparison</h3>
-<div id="figure-labels" class="figure-labels" hidden><div><strong>Entered measurements</strong><span id="model-entered"></span></div><div><strong>Sheet reference</strong><span id="model-reference"></span></div></div>
-<canvas id="figures" width="960" height="540" role="img" aria-label="Side-by-side illustrative 3D body models at the same scale" hidden></canvas>
-<div id="view-controls" class="view-controls" hidden><label>Rotate <input id="view-angle" type="range" min="-180" max="180" value="25" aria-label="Rotate both bodies"></label><button type="button" data-angle="0">Front</button><button type="button" data-angle="90">Side</button><button type="button" data-angle="180">Back</button></div>
+<div id="figure-labels" class="figure-labels" hidden><div><strong>Entered measurements</strong><span id="model-entered"></span></div><div><strong id="ref-title">Sheet midpoint</strong><span id="model-reference"></span></div></div>
+<canvas id="figures" width="960" height="724" role="img" aria-label="Side-by-side illustrative 3D body models at the same scale" hidden></canvas>
+<div id="view-controls" class="view-controls" hidden><label>Rotate <output id="degrees" for="view-angle"></output><input id="view-angle" type="range" min="-180" max="180" value="25" aria-label="Rotate both bodies"></label><button type="button" data-angle="0">Front</button><button type="button" data-angle="90">Side</button><button type="button" data-angle="180">Back</button></div>
+<div id="legend">
+<label><input id="overlay" type="checkbox" checked> Show reference outline and shading</label>
+<span>Dashed line = reference shape</span>
+</div>
+<div id="metrics"></div>
 <p id="body-note" class="note"></p>
 </section>
 <div class="table-wrap"><table>
@@ -195,251 +220,534 @@ const radians = Math.PI / 180;
 const clamp = (value,low,high) => Math.min(high,Math.max(low,value));
 let bodyPair;
 
-function bodyModels(data) {
-  const range = weights[Number(data.height)]?.[data.reference === "male" ? 0 : 1];
-  const usable = data.height && data.weight && data.reference && range;
-  if (!usable) return null;
-  const height = Number(data.height);
-  const midpoint = (range[0]+range[1])/2;
-  const refFat = data.reference === "male" ? 15 : 25;
-  const refMuscle = data.reference === "male" ? 33.5 : 26.5;
-  return {
-    scale: height, midpoint,
-    actual: {mass:clamp(Math.sqrt(Number(data.weight)/midpoint),.67,1.6),
-      fat:clamp((Number(data.fat || refFat)-refFat)/100,-.16,.4),
-      muscle:clamp((Number(data.muscle || refMuscle)-refMuscle)/100,-.24,.35)},
-    reference: {mass:1,fat:0,muscle:0},
-    weight:Number(data.weight), range
-  };
-}
-
-function mannequin({mass,fat,muscle}) {
+// Each profile describes horizontal sections [height, x, depth, half-width, half-depth].
+// The pieces blend into a single surface before lighting and projection.
+function sculpt({female, mass, fat, muscle}) {
   const parts = [];
-  const add = (x,y,z,rx,ry,rz,tilt=0) => parts.push([x,y,z,rx,ry,rz,tilt]);
-  const chest = mass*(1+muscle*.7);
-  const waist = mass*(1+fat*1.7);
-  const hip = mass*(1+fat*.52);
-  add(0,1.59,0,.097,.125,.097);
-  add(0,1.46,0,.059,.092,.065);
-  add(0,1.317,0,.203*chest,.145,.105*mass);
-  add(0,1.168,0,.149*waist,.18,.086*waist);
-  add(0,1.065,.006,.151*waist,.132,.091*waist);
-  add(0,.949,0,.178*hip,.139,.106*hip);
-  for (const sign of [-1,1]) {
-    const shoulder=.193*chest;
-    const arm=mass*(1+muscle);
-    add(sign*shoulder,1.319,0,.075*arm,.097,.072*arm,sign*.14);
-    add(sign*(shoulder+.037),1.184,0,.057*arm,.135,.063*arm,sign*.23);
-    add(sign*(shoulder+.080),.990,.014,.043*arm,.133,.049*arm,sign*.17);
-    add(sign*(shoulder+.103),.854,.023,.037,.080,.042,sign*.08);
-    add(sign*.100*hip,.792,0,.091*hip,.223,.089*hip,sign*.10);
-    add(sign*.122*hip,.576,.003,.059*mass,.095,.066*mass);
-    add(sign*.131*hip,.410,-.006,.068*mass,.192,.074*mass,sign*.039);
-    add(sign*.142*hip,.234,0,.043*mass,.090,.049*mass);
-    add(sign*.149*hip,.167,.043,.053*mass,.045,.104*mass);
+  function loft(rows, blend, mirror = false, limb = false) {
+    for (const side of mirror ? [-1,1] : [1]) {
+      parts.push({rows,side,blend,limb});
+    }
   }
+  const bulk = mass - 1;
+  const shoulders = (female ? 16.3 : 18.8)*(1+.33*bulk+.25*muscle);
+  const chest = (female ? 15.8 : 18)*(1+.62*bulk+.22*muscle);
+  const waist = (female ? 12.3 : 14.4)*(1+1.14*bulk+.65*fat-.25*muscle);
+  const belly = (female ? 9.3 : 10.2)*(1+1.36*bulk+.73*fat-.23*muscle);
+  const pelvis = (female ? 17.6 : 16.1)*(1+.58*bulk+.21*fat);
+  const arm = 1+.61*bulk+.6*muscle;
+  const leg = 1+.62*bulk+.32*muscle+.13*fat;
+  const neck = (female ? 5.1 : 5.9)*(1+.27*bulk);
+  const rib = 10.8*(1+.73*bulk+.22*muscle);
+  const hipDepth = 10.7*(1+.8*bulk+.24*fat);
+  const forward = Math.max(0,belly-10)*.6;
+  const hipX = pelvis*.49;
+  const knee = 9.8+bulk*3;
+  const midArm = shoulders+6+Math.max(0,waist-15)*.67;
+  const wrist = midArm+6.5+Math.max(0,pelvis-18)*.45;
+  loft([
+    [79,0,0,1,2],[81,0,0,6,6],[85,0,0,pelvis*.84,hipDepth*.88],
+    [90,0,-.6,pelvis,hipDepth],[96,0,-.3,pelvis*.98,hipDepth],
+    [101,0,.35+forward*.75,(pelvis+waist)/2,(hipDepth+belly)*.53],
+    [106,0,.45+forward,waist*1.03,belly*1.04],[112,0,forward*.85,waist,belly],
+    [118,0,forward*.38,waist*.6+chest*.4,belly*.53+rib*.47],
+    [125,0,0,chest*.94,rib*.97],[132,0,-.4,chest,rib],
+    [137,0,-.8,shoulders,9.7*(1+bulk*.57)],[141,0,-1,shoulders*.95,8.1*(1+bulk*.46)],
+    [144,0,-1,shoulders*.61,6.5],[147,0,-.9,neck*1.14,neck*1.1],
+    [151,0,-.2,neck,neck],[157,0,0,neck*.85,neck*.84]
+  ],1.7);
+  // Contours of the upper chest and back of the pelvis under fitted clothing.
+  const chestDepth = female ? 4.3 : 1.95;
+  loft([[123,6,rib*.67,.1,.1],[125,6.4,rib*.7,4.7,chestDepth*.79],
+    [128,chest*.4,rib*.75,6.35,chestDepth],[131,chest*.41,rib*.73,6.5,chestDepth*.89],
+    [135,6,rib*.63,5,2],[138,6,4,.2,.2]],3.6,true);
+  loft([[80,hipX,-4,.5,.5],[84,hipX,-5,6,hipDepth*.55],
+    [89,hipX*.85,-hipDepth*.56,7.7*leg,hipDepth*.65],[95,hipX*.85,-hipDepth*.52,7*leg,hipDepth*.53],
+    [100,hipX*.84,-4,.2,.2]],2.2,true);
+  // Chin, jaw, temples and crown.
+  loft([[151,0,6.6,.15,.2],[152,0,6,3.3,3.45],[154,0,3.5,5.1,6.15],
+    [157,0,1.6,6.35,8.15],[160,0,1.2,7.05,8.95],[163,0,.65,7.24,9.2],
+    [165,0,.55,7.52,9.8],[168,0,.46,7.59,9.48],[171,0,.24,6.96,8.47],
+    [173,0,0,5.67,6.98],[174.4,0,-.24,3.45,4.34],[175,0,-.4,.15,.15]],1.1);
+  loft([[158,0,9.5,.2,.3],[159.1,0,10.3,1.55,1.61],[160,0,10.3,1.28,1.65],
+    [163.8,0,9.42,.75,.96],[165.4,0,9,.1,.1]],.63);
+  loft([[157,6.5,0,.45,.4],[159,7.28,.3,1.05,1.25],
+    [162.8,7.45,.27,1.03,1.45],[163.8,7,0,.24,.2]],.5,true);
+  loft([[65,wrist+1,4.6,.4,.5],[66,wrist+1,4.65,1.2,2.4],
+    [71,wrist+.6,4.1,1.62,3.7],[76,wrist+.5,3.2,1.86,4.1],
+    [82,wrist,2.5,2.28,2.92],[87,wrist-.9,1.35,2.7*arm,3.26*arm],
+    [95,midArm+2.68,-.4,3.9*arm,4.38*arm],[100,midArm+1,-1.1,3.95*arm,4.32*arm],
+    [105,midArm,-1.64,3.48*arm,4.05*arm],[111,midArm-1,-1,4.02*arm,5.1*arm],
+    [119,midArm-2.64,-.2,4.68*arm,5.68*arm],[126,shoulders+1.65,-.24,4.75*arm,5.7*arm],
+    [132,shoulders+.8,-.42,5.89*arm,6.9*arm],[136,shoulders,-.7,5.75*arm,6.55*arm],
+    [140,shoulders-2,-1,4.77*arm,5.82*arm],[142.5,shoulders-3,-1,1,1]],2.15,true,true);
+  loft([[71,wrist-1.48,8,.24,.35],[72,wrist-1.52,8,1,1.12],
+    [76,wrist-1,6.8,1.32,1.72],[80,wrist,4,.41,.3]],.6,true,true);
+  loft([[2,12,-1,2.6,2.42],[6,12,-1.35,3.26,4.04],
+    [10,12,-1.15,3.16,3.76],[14,11.9,-.9,2.95,3.49],
+    [21,11.82,-1.12,3.87*leg,4.68*leg],[30,11.67,-1.9,5.62*leg,6.47*leg],
+    [35,11.35,-1.72,5.86*leg,6.78*leg],[42,knee+.63,-.33,4.86*leg,5.58*leg],
+    [47,knee,.95,4.85*leg,5.71*leg],[51,knee,1,5.19*leg,5.94*leg],
+    [56,knee-.38,.55,5.83*leg,7.05*leg],[65,knee-.44,.42,7.16*leg,8.82*leg],
+    [75,hipX+.46,.1,8.11*leg,10.02*leg],[82,hipX,-.44,8.48*leg,10.13*leg],
+    [88,hipX,-1,8*leg,9*leg],[94,hipX*.88,-1,6.33*leg,7.55*leg],[99,hipX,-1,1,2]
+  ],1.35,true);
+  loft([[0,13.42,5.52,4.27,10.39],[1.43,13.5,5.7,4.9,11.65],
+    [3.24,13.42,5.3,4.8,11.63],[4.7,12.87,3.15,4.22,8.75],
+    [6.1,12.25,1.07,3.5,6.15],[9.6,12,-.1,2.8,3.25],[12,12,-1,1,1]],1.3,true);
   return parts;
 }
 
-function paintComparison(canvas,pair,angle) {
-  const ctx = canvas.getContext("2d");
-  const w = canvas.width, h = canvas.height;
-  const scale = h*.48;
-  const floor = h*.89;
-  const yaw = angle*radians;
-  const cos = Math.cos(yaw), sin = Math.sin(yaw);
-  const pitch = .12;
-  ctx.clearRect(0,0,w,h);
-  const background = ctx.createLinearGradient(0,0,0,h);
-  background.addColorStop(0,"#f8f6ef");
-  background.addColorStop(1,"#ece7dc");
-  ctx.fillStyle = background;
-  ctx.fillRect(0,0,w,h);
-  ctx.strokeStyle="#b5ac9860";
-  ctx.lineWidth=1;
-  for (let i=0;i<6;i++) {
-    const y = floor - i*h*.114;
-    ctx.beginPath(); ctx.moveTo(w*.08,y); ctx.lineTo(w*.92,y); ctx.stroke();
+function section(part, level) {
+  const {rows,side,blend} = part;
+  if (level < rows[0][0] || level > rows.at(-1)[0]) return null;
+  let i=1;
+  while (rows[i][0]<level) i++;
+  const a=rows[i-1], b=rows[i], prev=rows[i-2] || a, next=rows[i+1] || b;
+  const span=b[0]-a[0], t=(level-a[0])/span;
+  function smooth(k) {
+    const start=(b[k]-prev[k])/(b[0]-prev[0]);
+    const end=(next[k]-a[k])/(next[0]-a[0]);
+    return a[k]+(b[k]-a[k])*t*t*(3-2*t)+span*t*(1-t)*((1-t)*start-t*end);
   }
-  [[pair.actual,w*.26,[155,75,59]],[pair.reference,w*.74,[98,118,73]]].forEach(([body,cx,color]) => {
-    ctx.fillStyle = "#5a463a24";
-    ctx.beginPath();ctx.ellipse(cx,floor,scale*.22,scale*.034,0,0,2*Math.PI);ctx.fill();
-    const surfaces = [];
-    for (const [x,y,z,rx,ry,rz,tilt] of mannequin(body)) {
-      function point(u,v) {
-        const lx=rx*Math.sin(u)*Math.cos(v), ly=ry*Math.cos(u), lz=rz*Math.sin(u)*Math.sin(v);
-        const bx=x+lx*Math.cos(tilt)-ly*Math.sin(tilt);
-        const by=y+lx*Math.sin(tilt)+ly*Math.cos(tilt);
-        const bz=z+lz;
-        const horizontal=bx*cos+bz*sin, depth=-bx*sin+bz*cos;
-        return [horizontal,by-.12-depth*pitch,depth];
-      }
-      const tiers=18, segments=28;
-      const vertices = Array.from({length:tiers+1},(_,i) =>
-        Array.from({length:segments+1},(_,j) => point(i*Math.PI/tiers,j*2*Math.PI/segments)));
-      for (let i=0;i<tiers;i++) for (let j=0;j<segments;j++) {
-        const a=vertices[i][j],b=vertices[i+1][j],c=vertices[i+1][j+1],d=vertices[i][j+1];
-        const u=b.map((n,k)=>n-a[k]),v=c.map((n,k)=>n-b[k]);
-        const normal=[v[1]*u[2]-v[2]*u[1],v[2]*u[0]-v[0]*u[2],v[0]*u[1]-v[1]*u[0]];
-        const length=Math.hypot(...normal);
-        if (length < 1e-9 || normal[2] < 0) continue;
-        const light=clamp((-.44*normal[0]+.55*normal[1]+.71*normal[2])/length,0,1);
-        const shade=color.map(n=>Math.min(255,Math.round(n*(.65+.57*light)+33*light)));
-        surfaces.push({points:[a,b,c,d],depth:(a[2]+b[2]+c[2]+d[2])/4,fill:"rgb("+shade.join(",")+")"});
-      }
-    }
-    surfaces.sort((a,b)=>a.depth-b.depth);
-    for (const {points,fill} of surfaces) {
-      ctx.beginPath();
-      points.forEach(([x,y],index)=>ctx[index?"lineTo":"moveTo"](cx+x*scale,floor-y*scale));
-      ctx.closePath();ctx.fillStyle=fill;ctx.strokeStyle=fill;ctx.lineWidth=.65;ctx.fill();ctx.stroke();
-    }
-  });
+  const rx=Math.max(.1,smooth(3)), rz=Math.max(.1,smooth(4));
+  return {x:side*smooth(1), z:smooth(2), rx, rz, scale:Math.min(rx,rz), blend};
 }
 
-function updateStage(data) {
-  bodyPair = bodyModels(data);
-  figure.hidden = !bodyPair;
-  document.querySelector("#view-controls").hidden = !bodyPair;
-  document.querySelector("#figure-labels").hidden = !bodyPair;
-  const description = document.querySelector("#body-note");
-  if (!bodyPair) {
-    description.textContent = "Enter weight and a height with a printed weight reference, then choose the corresponding reference table column.";
-    return;
+// Trace the blended cross-sections along the viewing direction. A depth map lets
+// the two silhouettes be compared in exactly the same projection at every angle.
+function depthMap(parts,angle,w,h) {
+  const depth = new Float32Array(w*h).fill(-100);
+  depth.limb=new Uint8Array(w*h);
+  const sin=Math.sin(angle*radians), cos=Math.cos(angle*radians);
+  const unit=181/h;
+  const rowParts=[];
+  for(let y=0;y<h;y++) {
+    const level=178-y*unit;
+    rowParts.length=0;
+    let start=w, end=0;
+    for(const part of parts) {
+      const p=section(part,level);
+      if(!p) continue;
+      p.limb=part.limb;
+      const center=p.x*cos+p.z*sin;
+      const reach=Math.hypot(p.rx*cos,p.rz*sin)+p.blend;
+      start=Math.min(start,Math.floor((center-reach)/unit+w/2));
+      end=Math.max(end,Math.ceil((center+reach)/unit+w/2));
+      p.front=p.z*cos-p.x*sin+Math.hypot(p.rx*sin,p.rz*cos)+p.blend;
+      p.back=p.z*cos-p.x*sin-Math.hypot(p.rx*sin,p.rz*cos)-p.blend;
+      p.left=center-reach;
+      p.right=center+reach;
+      rowParts.push(p);
+    }
+    const candidates=[];
+    for(let x=Math.max(start,0);x<Math.min(end,w);x++) {
+      const u=(x-w/2)*unit;
+      candidates.length=0;
+      let near=-100,far=100;
+      for (const p of rowParts) {
+        if(u<p.left || u>p.right) continue;
+        candidates.push(p);
+        near=Math.max(near,p.front);
+        far=Math.min(far,p.back);
+      }
+      let distance=near;
+      for(let step=0;step<64 && distance>=far;step++) {
+        const localX=u*cos-distance*sin, localZ=u*sin+distance*cos;
+        let gap=100, limb=false;
+        for(const p of candidates) {
+          const dx=(localX-p.x)/p.rx, dz=(localZ-p.z)/p.rz;
+          const d=(Math.sqrt(dx*dx+dz*dz)-1)*p.scale;
+          if(d<gap) limb=p.limb;
+          const merge=Math.max(0,p.blend-Math.abs(gap-d));
+          gap=Math.min(gap,d)-merge*merge/(4*p.blend);
+        }
+        if(gap<.002) {
+          depth[y*w+x]=distance;
+          depth.limb[y*w+x]=limb;
+          break;
+        }
+        distance-=step<34 ? gap : Math.max(gap,.05);
+      }
+    }
   }
-  const {weight,scale,midpoint,range} = bodyPair;
-  document.querySelector("#model-entered").textContent = weight+" kg · "+scale+" cm";
-  document.querySelector("#model-reference").textContent = midpoint+" kg · "+scale+" cm";
-  description.textContent = "Illustrative models at the same scale. The reference uses the midpoint of the printed "+(range[0]===range[1]?range[0]:range.join("–"))+" kg entry. Actual body shape requires a scan or circumference measurements.";
-  paintComparison(figure,bodyPair,Number(angleInput.value));
+  return depth;
 }
-angleInput.addEventListener("input",()=> {
-  if (bodyPair) paintComparison(figure,bodyPair,Number(angleInput.value));
+
+function illuminate(depth,w,h,screen,referenceDepth) {
+  const pixels=new Uint8ClampedArray(w*h*4);
+  const unit=181/h;
+  for(let i=w;i<depth.length-w;i++) {
+    if(depth[i]===-100) continue;
+    const level=178-Math.floor(i/w)*unit;
+    const slope=(before,after) => {
+      const a=depth[i]-depth[before], b=depth[after]-depth[i];
+      if(Math.abs(a)>2) return b/unit;
+      if(Math.abs(b)>2) return a/unit;
+      return (a+b)/(2*unit);
+    };
+    const dx=slope(i-1,i+1), dy=slope(i-w,i+w);
+    const nz=1/Math.sqrt(1+dx*dx+dy*dy);
+    const light=(dx*.48+dy*.67+.56)*nz;
+    const rim=Math.pow(1-nz,3);
+    const shade=Math.pow(clamp(.46+.54*light,0,1),1.65);
+    let tone=78+151*shade+32*rim;
+    let occlusion=0;
+    for(const offset of [-1,1,w,-w]) {
+      const behind=depth[i+offset*6]-depth[i];
+      if(behind>1.5) occlusion+=Math.min(1,(behind-1.5)/7);
+    }
+    tone-=occlusion*13;
+    if(level>62 && level<100 && !depth.limb[i]) tone*=.64;
+    else if(level>=100 && level<145 && (!depth.limb[i] || level>123)) tone*=.87;
+    const outside=referenceDepth && referenceDepth[i]===-100;
+    if(outside) tone*=.77;
+    const accent=screen && outside;
+    pixels[4*i]=accent ? tone*.39 : tone;
+    pixels[4*i+1]=accent ? tone*.89 : tone;
+    pixels[4*i+2]=accent ? tone*.87 : tone;
+    pixels[4*i+3]=255;
+  }
+  return pixels;
+}
+
+const metricList = document.querySelector("#metrics");
+const outlineToggle = document.querySelector("#overlay");
+const angleLabel = document.querySelector("#degrees");
+const formatNumber = n => String(Number(n.toPrecision(12)));
+
+function weightReference(data) {
+  if (!data.height || !data.reference) return null;
+  const column=data.reference==="male" ? 0 : 1;
+  const height=Number(data.height);
+  const exact=weights[height]?.[column];
+  if (exact) return {range:exact, estimated:false};
+  // Only interpolate between two printed heights for the illustration.
+  const heights=Object.keys(weights).map(Number).filter(h=>weights[h][column]);
+  const upper=heights.find(h=>h>height);
+  const lower=heights.filter(h=>h<height).pop();
+  if(!lower || !upper) return null;
+  const ratio=(height-lower)/(upper-lower);
+  const range=weights[lower][column].map((v,i)=>v+ratio*(weights[upper][column][i]-v));
+  return {range,estimated:true};
+}
+
+function bodyModels(data) {
+  const ref=weightReference(data);
+  if(!ref || !data.weight) return null;
+  const female=data.reference==="female";
+  const midpoint=Number(((ref.range[0]+ref.range[1])/2).toFixed(2));
+  const fatRef=female ? 25 : 15;
+  const muscleRef=female ? 26.5 : 33.5;
+  const actual=sculpt({
+    female, mass:clamp(Math.sqrt(Number(data.weight)/midpoint),.74,1.48),
+    fat:clamp((Number(data.fat || fatRef)-fatRef)/100,-.16,.34),
+    muscle:clamp((Number(data.muscle || muscleRef)-muscleRef)/100,-.2,.3)
+  });
+  return {scale:Number(data.height),weight:Number(data.weight),midpoint,estimated:ref.estimated,
+    actual,reference:sculpt({female,mass:1,fat:0,muscle:0})};
+}
+
+function differences(data) {
+  const items=[];
+  function add(key,title,range,label,unit="",deltaUnit=unit) {
+    if(!data[key] || !range) return;
+    const value=Number(data[key]);
+    const [low,high]=range;
+    const exclusive=key==="bmi" && value===high;
+    let result=low===high ? "Matches" : "Within range";
+    const outside=value<low || value>high || exclusive;
+    if(exclusive) result="At level 1 cutoff";
+    else if(outside) {
+      const amount=value<low ? low-value : value-high;
+      result=formatNumber(amount)+deltaUnit+(value<low?" below":" above");
+    }
+    items.push({title,reading:data[key]+unit, label, result, outside});
+  }
+  const weight=weightReference(data);
+  if(weight && !weight.estimated) {
+    const [lo,hi]=weight.range;
+    add("weight","Weight",weight.range,(lo===hi?lo:lo+"–"+hi)+" kg"," kg");
+  }
+  if(data.reference) {
+    const fat=fatBands(data.reference)[0], muscle=muscleBands(data.reference)[1];
+    add("fat","Body fat",fat.slice(2,4),fat[1],"%"," pp");
+    add("muscle","Muscle mass",muscle.slice(2,4),muscle[1],"%"," pp");
+  }
+  add("visceral","Visceral fat",[1,8],"1–8¹");
+  add("bmi","BMI",[18.5,25],"18.5 to <25");
+  return items.sort((a,b)=>Number(b.outside)-Number(a.outside));
+}
+
+function renderMetrics(metrics) {
+  metricList.hidden=!metrics.length;
+  metricList.replaceChildren();
+  if(!metrics.length) return;
+  for(const m of metrics) {
+    const item=document.createElement("div");
+    item.className=m.outside ? "metric outside" : "metric";
+    for(const value of [m.title,m.reading+"  ·  Ref. "+m.label,m.result]) {
+      const line=document.createElement("span");
+      line.textContent=value;
+      item.append(line);
+    }
+    metricList.append(item);
+  }
+}
+
+function paintComparison(canvas,pair,angle,overlay,print=false,fast=false) {
+  const ctx=canvas.getContext("2d");
+  const h=fast ? 264 : canvas.height;
+  const w=Math.round(h*.59);
+  const unit=canvas.height/h;
+  const actual=depthMap(pair.actual,angle,w,h);
+  const reference=depthMap(pair.reference,angle,w,h);
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.save();
+  ctx.scale(unit,unit);
+  const width=canvas.width/unit;
+  const layer=document.createElement("canvas");
+  layer.width=w;
+  layer.height=h;
+  const surface=layer.getContext("2d");
+  for(const [index,depth] of [actual,reference].entries()) {
+    const center=width*(index===0?.25:.75);
+    const left=Math.round(center-w/2);
+    const highlight=index===0 && overlay;
+    const pixels=illuminate(depth,w,h,!print,highlight ? reference : null);
+    if(highlight) {
+      for(let i=0;i<depth.length;i++) {
+        if(reference[i]!==-100 && actual[i]===-100) {
+          pixels[4*i]=print ? 199 : 159;
+          pixels[4*i+1]=print ? 199 : 209;
+          pixels[4*i+2]=print ? 199 : 203;
+          pixels[4*i+3]=255;
+        }
+      }
+    }
+    surface.putImageData(new ImageData(pixels,w,h),0,0);
+    ctx.fillStyle="rgba(0,0,0,.09)";
+    ctx.beginPath();
+    ctx.ellipse(center,h*.985,h*.14,h*.012,0,0,2*Math.PI);
+    ctx.fill();
+    ctx.drawImage(layer,left,0);
+    if(highlight) {
+      // Keep the interior contours between the arms, waist and legs.
+      for(const side of [1,-1]) {
+        ctx.beginPath();
+        let previous=[];
+        for(let y=0;y<h;y++) {
+          const edges=[];
+          for(let x=1;x<w-1;x++) {
+            const pos=y*w+x;
+            if(reference[pos]===-100 || reference[pos-side]!==-100) continue;
+            edges.push(x);
+            const last=previous.find(v=>Math.abs(v-x)<h*.016);
+            if(last===undefined || (Math.floor(y/(h*.011))%2)) continue;
+            ctx.moveTo(left+last,y-1);
+            ctx.lineTo(left+x,y);
+          }
+          previous=edges;
+        }
+        ctx.lineCap="round";
+        ctx.lineWidth=h*.006;
+        ctx.strokeStyle="rgba(255,255,255,.95)";
+        ctx.stroke();
+        ctx.lineWidth=h*.003;
+        ctx.strokeStyle=print?"#262626":"#006b65";
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.restore();
+}
+
+function renderView(fast=false) {
+  if(!bodyPair || results.hidden) return;
+  const angle=Number(angleInput.value);
+  angleLabel.textContent=angle+"°";
+  paintComparison(figure,bodyPair,angle,outlineToggle.checked,false,fast);
+  for(const button of stage.querySelectorAll("[data-angle]")) {
+    button.setAttribute("aria-pressed",String(Number(button.dataset.angle)===angle));
+  }
+}
+let redrawTimer;
+angleInput.addEventListener("input",()=>{
+  clearTimeout(redrawTimer);
+  renderView(true);
+  redrawTimer=setTimeout(()=>renderView(),160);
 });
-for (const button of stage.querySelectorAll("[data-angle]")) {
+outlineToggle.addEventListener("change",()=>renderView());
+for(const button of stage.querySelectorAll("[data-angle]")) {
   button.addEventListener("click",()=>{
     angleInput.value=button.dataset.angle;
-    angleInput.dispatchEvent(new Event("input"));
+    renderView();
   });
 }
-
+function updateStage(data) {
+  bodyPair=bodyModels(data);
+  report.metrics=differences(data);
+  renderMetrics(report.metrics);
+  for(const id of ["figures","view-controls","figure-labels","legend"]) {
+    document.getElementById(id).hidden=!bodyPair;
+  }
+  const note=document.querySelector("#body-note");
+  const footnotes=[];
+  if(bodyPair) {
+    document.querySelector("#model-entered").textContent=bodyPair.weight+" kg · "+bodyPair.scale+" cm";
+    document.querySelector("#model-reference").textContent=bodyPair.midpoint+" kg · "+bodyPair.scale+" cm";
+    document.querySelector("#ref-title").textContent=bodyPair.estimated?"Estimated midpoint":"Sheet midpoint";
+    footnotes.push(bodyPair.estimated?"The model uses a weight midpoint interpolated between printed heights.":"The reference model uses the midpoint of the sheet’s weight range.");
+    footnotes.push("Weight, body fat and muscle mass shape these illustrations. Shading shows silhouette differences only. Individual fat and muscle locations are unknown.");
+    renderView();
+  } else {
+    footnotes.push("For a 3D comparison, choose a reference column and enter a weight and height within its table (152–187 cm for men, 152–182 cm for women).");
+  }
+  if(data.fat || data.muscle) footnotes.push("pp = percentage points.");
+  if(data.visceral) footnotes.push("¹ Excellent and normal bands combined.");
+  note.textContent=footnotes.join(" ");
+}
 
 const logo = document.querySelector("header img");
 document.documentElement.style.setProperty("--watermark",'url("'+logo.src+'")');
 
 function renderPages(snapshot) {
-  const width = 1190, height = 1684, left = 88;
-  const columns = [215,220,350,229];
-  const headings = ["Field","Entered","Sheet reference","Comparison"];
-  const pages = [];
-  let canvas, ctx, y;
-
-  function write(value,x,baseline,size,color,font = "Arial") {
-    ctx.font = size+"px "+font;
-    ctx.fillStyle = color;
-    ctx.fillText(value,x,baseline);
+  const width=1190, height=1684, left=68, right=width-left;
+  const pages=[];
+  const ink="#202020", gray="#565656";
+  const columns=[202,180,427,245];
+  let canvas,ctx,y;
+  function write(value,x,baseline,size,color=ink,bold=false,align="left",maxWidth=width) {
+    ctx.font=(bold?"bold ":"")+size+"px Arial";
+    ctx.fillStyle=color;
+    ctx.textAlign=align;
+    ctx.fillText(value,x,baseline,maxWidth);
   }
-  function wrap(value,available) {
-    const lines = [];
-    let current = "";
-    for (const word of value.split(/\s+/)) {
-      const next = current ? current+" "+word : word;
-      if (ctx.measureText(next).width <= available) {
-        current = next;
-        continue;
-      }
-      if (current) lines.push(current);
-      current = "";
-      for (const character of word) {
-        if (ctx.measureText(current+character).width > available) {
+  function line(top) {
+    ctx.fillStyle="#d6d6d6";
+    ctx.fillRect(left,top,right-left,1.5);
+  }
+  function startPage() {
+    canvas=document.createElement("canvas");
+    canvas.width=width;
+    canvas.height=height;
+    ctx=canvas.getContext("2d");
+    ctx.fillStyle="#ffffff";
+    ctx.fillRect(0,0,width,height);
+    ctx.globalAlpha=.079;
+    ctx.drawImage(logo,110,728,970,970*logo.naturalHeight/logo.naturalWidth);
+    ctx.globalAlpha=1;
+    write("SARANYA WELLNESS HUB",left,77,20,gray,true);
+    write("Health Analysis Profile",left,138,46,ink,true);
+    write(snapshot.column,right,134,23,gray,false,"right");
+    line(165);
+    y=195;
+  }
+  function finishPage() {
+    line(1576);
+    write("Shared endpoints can match more than one category.",left,1618,20,gray);
+    write(String(pages.length+1),right,1618,20,gray,false,"right");
+    // Neutralize the embedded logo and the entire page before JPEG encoding.
+    const frame=ctx.getImageData(0,0,width,height);
+    const rgb=frame.data;
+    for(let i=0;i<rgb.length;i+=4) {
+      const tone=Math.round(.299*rgb[i]+.587*rgb[i+1]+.114*rgb[i+2]);
+      rgb[i]=rgb[i+1]=rgb[i+2]=tone;
+    }
+    ctx.putImageData(frame,0,0);
+    const image=canvas.toDataURL("image/jpeg",.96).split(",")[1];
+    pages.push(Uint8Array.from(atob(image),c=>c.charCodeAt(0)));
+  }
+  function wrap(text,space,bold) {
+    ctx.font=(bold?"bold ":"")+"21px Arial";
+    const lines=[];
+    let current="";
+    for(const word of text.split(/\s+/)) {
+      const next=current ? current+" "+word : word;
+      if(ctx.measureText(next).width<=space) { current=next; continue; }
+      if(current) lines.push(current);
+      current="";
+      for(const letter of word) {
+        if(ctx.measureText(current+letter).width>space) {
           lines.push(current);
-          current = "";
+          current="";
         }
-        current += character;
+        current+=letter;
       }
     }
     return [...lines,current];
   }
-  function newPage() {
-    canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0,0,width,height);
-    ctx.globalAlpha = .085;
-    const logoHeight = 1000*logo.naturalHeight/logo.naturalWidth;
-    ctx.drawImage(logo,95,(height-logoHeight)/2,1000,logoHeight);
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = "#762932";
-    ctx.lineWidth = 3;
-    ctx.strokeRect(49,49,width-98,height-98);
-    write("SARANYA WELLNESS HUB",left,104,22,"#52643b","bold Arial");
-    write("Health Analysis Profile",left,175,54,"#762932","Georgia");
-    write("Reference table column — "+snapshot.column,left,222,25,"#66554d");
-    y = 260;
-    ctx.fillStyle = "#762932";
-    ctx.fillRect(left,y,width-2*left,56);
-    let x = left;
-    headings.forEach((heading,index) => {
-      write(heading,x+12,y+36,24,"#fffaf1","bold Arial");
-      x += columns[index];
+  function headings() {
+    ctx.fillStyle="#f2f2f2";
+    ctx.fillRect(left,y,right-left,46);
+    let x=left;
+    ["Field","Entered","Sheet reference","Comparison"].forEach((title,i)=>{
+      write(title,x+10,y+30,21,ink,true);
+      x+=columns[i];
     });
-    y += 56;
+    y+=46;
   }
-  function finishPage() {
-    write("Health Analysis Profile  /  "+(pages.length+1),left,1595,20,"#66554d");
-    const encoded = canvas.toDataURL("image/jpeg",.94).split(",")[1];
-    pages.push(Uint8Array.from(atob(encoded),character => character.charCodeAt(0)));
+  startPage();
+  const pair=snapshot.body;
+  if(pair) {
+    const view=document.createElement("canvas");
+    view.width=960;
+    view.height=724;
+    paintComparison(view,pair,snapshot.angle,snapshot.overlay,true);
+    write("Entered",left+145,220,23,ink,true,"center");
+    write(pair.estimated?"Estimated midpoint":"Sheet midpoint",left+435,220,23,ink,true,"center");
+    write(pair.weight+" kg",left+145,250,22,gray,false,"center",255);
+    write(pair.midpoint+" kg",left+435,250,22,gray,false,"center");
+    ctx.drawImage(view,left,258,580,437);
+    const side=left+612;
+    write("Range comparison",side,221,26,ink,true);
+    let baseline=272;
+    for(const m of snapshot.metrics) {
+      write(m.title+"   "+m.reading,side,baseline,21,ink,true,"left",200);
+      write(m.result,right,baseline,21,ink,m.outside,"right",223);
+      write("Reference   "+m.label,side,baseline+28,20,gray);
+      baseline+=77;
+    }
+    if(!snapshot.metrics.length) write("No matching reference readings.",side,baseline,21,gray);
+    write("View "+snapshot.angle+"°   ·   "+pair.scale+" cm",side,677,20,gray);
+    write(snapshot.overlay ? "Dashed line = reference outline. Shading marks differences between the two model shapes." :
+      "Illustrative shapes shown at the same scale.",left,731,20,gray);
+    write((pair.estimated?"The reference weight is interpolated between heights. ":"")+
+      "Individual fat and muscle locations are unknown.",left,759,20,gray);
+    y=791;
+  } else if(snapshot.metrics.length) {
+    write("Range comparison",left,y+25,26,ink,true);
+    y+=44;
+    for(const m of snapshot.metrics) {
+      write(m.title+"   "+m.reading,left,y+24,21,ink,true,"left",340);
+      write("Reference   "+m.label,left+370,y+24,21,gray);
+      write(m.result,right,y+24,21,ink,m.outside,"right",330);
+      y+=35;
+    }
+    y+=22;
   }
-
-  newPage();
-  for (const row of snapshot.rows) {
-    const linesByColumn = row.map((value,index) => {
-      ctx.font = (index ? "" : "bold ")+"25px Arial";
-      return wrap(value,columns[index]-24);
-    });
-    const lineCount = Math.max(...linesByColumn.map(lines => lines.length));
-    let offset = 0;
-    while (offset < lineCount) {
-      if (y+38 > 1455) {
-        finishPage();
-        newPage();
-      }
-      const count = Math.min(lineCount-offset,Math.floor((1455-y-12)/25));
-      let x = left;
-      linesByColumn.forEach((lines,index) => {
-        lines.slice(offset,offset+count).forEach((line,lineIndex) => {
-          write(line,x+12,y+25+lineIndex*25,22,index ? "#30251f" : "#762932",index ? "Arial" : "bold Arial");
-        });
-        x += columns[index];
+  headings();
+  for(const row of snapshot.rows) {
+    const lines=row.map((v,i)=>wrap(v,columns[i]-20,i===0));
+    const total=Math.max(...lines.map(cell=>cell.length));
+    let offset=0;
+    while(offset<total) {
+      if(y+34>1502) { finishPage(); startPage(); headings(); }
+      const count=Math.min(total-offset,Math.floor((1502-y-10)/24));
+      let x=left;
+      lines.forEach((cell,i)=>{
+        cell.slice(offset,offset+count).forEach((v,j)=>write(v,x+10,y+24+j*24,21,ink,!i));
+        x+=columns[i];
       });
-      y += count*25+12;
-      ctx.fillStyle = "#dfc6b9";
-      ctx.fillRect(left,y,width-2*left,2);
-      offset += count;
+      y+=count*24+10;
+      line(y);
+      offset+=count;
     }
   }
-  if (snapshot.body) {
-    if (y+350 > 1460) {
-      finishPage();
-      newPage();
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(left,258,width-2*left,60);
-      y = 258;
-    }
-    const preview = document.createElement("canvas");
-    preview.width = 800;
-    preview.height = 380;
-    paintComparison(preview,snapshot.body,25);
-    write("3D body comparison",left,y+40,28,"#762932","bold Arial");
-    write("Entered  ·  "+snapshot.body.weight+" kg",left+18,y+74,21,"#762932","bold Arial");
-    write("Sheet midpoint  ·  "+snapshot.body.midpoint+" kg",left+252,y+74,21,"#52643b","bold Arial");
-    ctx.drawImage(preview,left,y+86,480,228);
-    write("Illustrative models at "+snapshot.body.scale+" cm. Body shape requires direct measurements.",left,y+338,20,"#66554d");
-  }
-  write("Shared endpoints can match multiple categories.",left,1501,21,"#66554d");
-  write("Weight uses the selected column and the exact printed height row.",left,1533,21,"#66554d");
+  const key=[];
+  if(snapshot.metrics.some(m=>m.title==="Body fat" || m.title==="Muscle mass")) key.push("pp = percentage points.");
+  if(snapshot.metrics.some(m=>m.title==="Visceral fat")) key.push("¹ Visceral fat includes the excellent and normal bands.");
+  write(key.join("   "),left,1544,20,gray);
   finishPage();
   return {pages,width,height};
 }
@@ -492,7 +800,7 @@ download.addEventListener("click",async () => {
     const safeName = Array.from(snapshot.name.replace(/[<>:"/\\|?*\u0000-\u001f]+/g,"_")
       .replace(/\s+/g,"_").replace(/^[.]+|[.]+$/g,"")).slice(0,100).join("") || "Health_Profile";
     const link = document.createElement("a");
-    const url = URL.createObjectURL(buildPdf(renderPages(snapshot)));
+    const url = URL.createObjectURL(buildPdf(renderPages({...snapshot,angle:Number(angleInput.value),overlay:outlineToggle.checked})));
     link.href = url;
     link.download = (/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(safeName) ? "_" : "")+safeName+".pdf";
     document.body.append(link);
