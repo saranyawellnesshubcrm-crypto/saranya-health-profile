@@ -61,6 +61,7 @@ button{min-height:44px;padding:10px 18px;border:0;border-radius:5px;background:v
 #send-file{display:inline-flex;align-items:center;justify-content:center;gap:9px}
 #send-file:before{content:"";width:18px;height:18px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2'%3E%3Ccircle cx='18' cy='5' r='3'/%3E%3Ccircle cx='18' cy='19' r='3'/%3E%3Ccircle cx='6' cy='12' r='3'/%3E%3Cpath d='M9 11l6-4M9 13l6 4'/%3E%3C/svg%3E")}
 #share-status{color:#184b38;font-weight:600}
+#share-help{padding-left:1.4em;line-height:1.5}#share-help li+li{margin-top:6px}
 @media(max-width:600px){#sharing .actions button{width:100%}}
 .records{margin:16px 0;padding:12px;background:#f2f3e9;border-radius:6px}.records summary{cursor:pointer;color:#255047;font-weight:600}.records details{padding:9px 0;border-top:1px solid #ccc;overflow-wrap:anywhere}.records button{background:#245b49}</style>
 </head>
@@ -127,17 +128,21 @@ button{min-height:44px;padding:10px 18px;border:0;border-radius:5px;background:v
 </section>
 
 <datalist id="coach-list"></datalist><section class="pdf-options" id="sharing">
-<h3>Share with customer</h3>
+<h3>Share on WhatsApp</h3>
 <label class="follow">Next follow-up (optional)<input type="date" id="follow"></label>
 <strong id="recipient"></strong>
-<details><summary>Preview WhatsApp message</summary><p id="message"></p></details>
+<details><summary>Preview caption</summary><p id="message"></p></details>
 <label class="permission"><input type="checkbox" id="share-ok"> The customer agrees to receive these results via WhatsApp.</label>
 <div class="actions">
-<button type="button" id="send-file" aria-describedby="share-help">Share PDF + message</button>
+<button type="button" id="send-file" aria-describedby="share-help">Copy caption &amp; share PDF</button>
+<button type="button" id="copy-message">Copy caption</button>
 <button type="button" id="chat">WhatsApp text only</button>
-<button type="button" id="copy-message">Copy message</button>
 </div>
-<p class="note" id="share-help">Choose WhatsApp or WhatsApp Business on your device. Check your sending account and select the customer shown above. Review the PDF and caption before tapping Send. If the caption is missing, use Copy message and paste it in the chat.</p>
+<ol class="note" id="share-help">
+<li><strong>Copy caption &amp; share PDF</strong> copies the customer’s results to your clipboard and shares only the file.</li>
+<li>Choose WhatsApp or WhatsApp Business. Verify your account and select the number shown above.</li>
+<li>In the PDF preview, paste into <strong>Add a caption</strong>. Check the name and number before tapping <strong>Send</strong>. If there’s no caption box, cancel to avoid sending the PDF alone.</li>
+</ol>
 <p id="share-status" role="status"></p>
 </section>
 
@@ -1040,8 +1045,7 @@ function messageText() {
 }
 function previewMessage() {
   if (!report) return;
-  sendFile.textContent="Share PDF + message";
-  delete sendFile.dataset.fileOnly;
+  resetCaption();
   const number = mobile(report.data.cell);
   el("recipient").textContent=number ? "Customer · +"+number : "Enter a valid Cell number above. Include the country code outside India.";
   el("message").textContent=messageText();
@@ -1078,13 +1082,18 @@ el("copy-message").addEventListener("click",async()=>{
   if(!readyToShare()) return;
   try {
     await navigator.clipboard.writeText(messageText());
-    shareStatus.textContent="Message copied. Paste it into the customer’s WhatsApp chat.";
+    shareStatus.textContent="Caption copied. Paste it into Add a caption on the PDF preview.";
   } catch {
     el("message").parentElement.open=true;
     shareStatus.textContent="Select and copy the message in the preview above.";
   }
 });
 const sendFile=el("send-file");
+let manualCaption=false;
+function resetCaption(){
+  manualCaption=false;
+  sendFile.textContent="Copy caption & share PDF";
+}
 const noFiles="This browser cannot share PDFs. Try the link in your phone’s browser, or use WhatsApp text only and attach a downloaded PDF.";
 let prepared;
 function reportFile() {
@@ -1097,6 +1106,7 @@ function reportFile() {
 }
 form.addEventListener("input",()=>{prepared=null;});
 el("share-ok").addEventListener("change",()=>{
+  resetCaption();
   prepared=null;
   shareStatus.textContent="";
   if(!el("share-ok").checked || !report) return;
@@ -1115,21 +1125,38 @@ sendFile.addEventListener("click",async()=>{
     if(!logo.complete || !logo.naturalWidth) await logo.decode();
     if(snapshot!==report || !readyToShare()) return;
     const files=[reportFile()];
-    const payload={files,text:messageText()};
     if(navigator.canShare && !navigator.canShare({files})) {
       shareStatus.textContent=noFiles;
       return;
     }
-    if(navigator.canShare && !navigator.canShare(payload)) {
-      shareStatus.textContent="This device only supports the PDF alone. Copy the message first, then share the PDF and paste the message in WhatsApp.";
-      sendFile.textContent="Share PDF only";
-      if(!sendFile.dataset.fileOnly) {sendFile.dataset.fileOnly="true";return;}
-      delete payload.text;
+    const caption=messageText();
+    const current=()=>snapshot===report && el("share-ok").checked && caption===messageText() && coachField.value.trim();
+    if(!manualCaption) {
+      try {
+        await navigator.clipboard.writeText(caption);
+      } catch {
+        if(!current()) return;
+        el("message").parentElement.open=true;
+        manualCaption=true;
+        sendFile.textContent="I copied the caption — share PDF";
+        shareStatus.textContent="Automatic copying is blocked. Select and copy the full caption above, then tap the share button again.";
+        return;
+      }
     }
-    await navigator.share(payload);
-    if(snapshot===report) shareStatus.textContent="Check WhatsApp for the PDF and caption. Only WhatsApp can confirm delivery.";
+    if(!current()) return;
+    shareStatus.textContent="Paste into Add a caption in WhatsApp before sending.";
+    await navigator.share({files});
+    if(current()) {
+      resetCaption();
+      shareStatus.textContent="Check the caption and recipient in WhatsApp. Only WhatsApp can confirm delivery.";
+    }
   } catch(error) {
-    shareStatus.textContent=error.name==="AbortError"?"Sharing cancelled.": "Sharing couldn’t start. Tap again or try your phone’s browser.";
+    if(snapshot!==report) return;
+    if(error.name==="NotAllowedError") {
+      manualCaption=true;
+      sendFile.textContent="Share PDF only";
+      shareStatus.textContent="Check that the caption is copied, then tap Share PDF only. If sharing stays blocked, try your phone’s browser.";
+    } else shareStatus.textContent=error.name==="AbortError"?"Sharing cancelled.": "Sharing couldn’t start. Tap again or try your phone’s browser.";
   } finally {
     sendFile.disabled=false;
   }
