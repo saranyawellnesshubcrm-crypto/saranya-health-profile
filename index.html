@@ -57,7 +57,7 @@ button{min-height:44px;padding:10px 18px;border:0;border-radius:5px;background:v
 .permission,.actions{display:flex;gap:10px;align-items:center;margin:16px 0}
 .permission input{width:18px;height:18px;min-height:18px;flex:none;accent-color:#245b49}
 .actions{flex-wrap:wrap}.actions button{background:#146346}button:disabled{opacity:.55;cursor:default}
-</style>
+.records{margin:16px 0;padding:12px;background:#f2f3e9;border-radius:6px}.records summary{cursor:pointer;color:#255047;font-weight:600}.records details{padding:9px 0;border-top:1px solid #ccc;overflow-wrap:anywhere}.records button{background:#245b49}</style>
 </head>
 <body>
 <main>
@@ -69,6 +69,18 @@ button{min-height:44px;padding:10px 18px;border:0;border-radius:5px;background:v
 <section class="panel" aria-labelledby="details">
 <h2 id="details">Your details</h2>
 <p class="note">Name is required. Leave any unavailable reading blank. Enter Wt. in kg and percentage readings as shown on your device.</p>
+
+<details class="records">
+<summary>Coach access · Google Sheets</summary>
+<p class="note">Use an invited Google account. Google asks for access to your spreadsheets. This app reads and writes only the Saranya customer workbook.</p>
+<button type="button" id="connect">Connect Google Sheets</button>
+<div id="signed-in" hidden>
+<p>Enter a mobile number in Cell below, then search.</p>
+<div class="actions"><button id="lookup" type="button">Find visits by mobile</button>
+<button id="disconnect" type="button">Disconnect</button></div>
+</div>
+<p id="records-state" role="status"></p><div id="past-visits"></div>
+</details>
 <form id="profile">
 <div class="grid" id="fields"></div>
 <div class="controls">
@@ -103,13 +115,13 @@ button{min-height:44px;padding:10px 18px;border:0;border-radius:5px;background:v
 <section class="pdf-options" aria-labelledby="report-settings">
   <h3 id="report-settings">Coach for this report</h3>
   <div class="contact-grid">
-    <label>Coach name<input id="coach" type="text" autocomplete="off" placeholder="Enter your name"></label>
+    <label>Coach name<input id="coach" list="coach-list" type="text" autocomplete="off" placeholder="Enter your name"></label>
     <label>Contact number (optional)<input id="phone" type="tel" autocomplete="off" placeholder="Enter your phone number"></label>
   </div>
   <p class="note">The PDF includes our services, Beeramguda branch and website. It uses the report template’s fixed ranges and your selected 3D view.</p>
 </section>
 
-<section class="pdf-options" id="sharing">
+<datalist id="coach-list"></datalist><section class="pdf-options" id="sharing">
 <h3>Share with customer</h3>
 <label class="follow">Next follow-up (optional)<input type="date" id="follow"></label>
 <strong id="recipient"></strong>
@@ -122,6 +134,12 @@ button{min-height:44px;padding:10px 18px;border:0;border-radius:5px;background:v
 <p class="note">Share PDF opens your device’s share menu. Choose WhatsApp and check the customer’s number. Some phones share only the file. Open WhatsApp prepares a text message in the customer’s chat.</p>
 <p id="share-status" role="status"></p>
 </section>
+
+<div class="pdf-options">
+<label class="permission"><input id="storage-ok" type="checkbox"> The customer agrees to store this assessment in the hub’s shared coach workbook.</label>
+<button id="save-visit" type="button" disabled>Save to Google Sheets</button>
+<p class="note">Connect Google Sheets under Coach access above the form to save or search visits.</p>
+<p id="save-state" role="status"></p></div>
 <div class="controls"><button type="button" id="download">Download PDF</button><span class="status" id="status" aria-live="polite"></span></div>
 </section>
 
@@ -1065,6 +1083,207 @@ el("send-file").addEventListener("click",async()=>{
   } catch(error) {
     shareStatus.textContent=error.name==="AbortError"?"Sharing cancelled.":"Couldn’t share the file. Download the PDF and attach it in WhatsApp.";
   }
+});
+
+
+const recordsUrl = "https://sheets.googleapis.com/v4/spreadsheets/1aLia2WCRPfMYP88C7xBVVS8TecJVotvHp-RoKgfuSB8";
+const signIn = el("connect");
+const saveVisit = el("save-visit");
+const historyBox = el("past-visits");
+const coachOptions = el("coach-list");
+const recordsState = el("records-state");
+const savedState = el("save-state");
+let authToken = "", expiry = 0, session = 0, coaches = [], visitId = "";
+function disconnect() {
+  session++;
+  authToken = "";
+  coaches = [];
+  coachOptions.replaceChildren();
+  historyBox.replaceChildren();
+  el("signed-in").hidden = true;
+  signIn.hidden = false;
+  signIn.disabled = false;
+  saveVisit.disabled = true;
+  el("storage-ok").checked = false;
+  recordsState.textContent = "Disconnected";
+  savedState.textContent = "";
+}
+async function sheetsRequest(path, payload) {
+  if (!authToken || Date.now() >= expiry) {
+    disconnect();
+    throw Error("Connect Google Sheets to continue.");
+  }
+  const ticket = session;
+  const response = await fetch(recordsUrl + path, {
+    method: payload ? "POST" : "GET",
+    headers: {Authorization:"Bearer "+authToken,"Content-Type":"application/json"},
+    cache:"no-store",
+    body: payload ? JSON.stringify(payload) : undefined
+  });
+  if(ticket !== session) throw Error("Session ended.");
+  if(!response.ok) {
+    if(response.status === 401 || response.status === 403) disconnect();
+    throw Error(response.status===403 ? "Check your Google account and workbook permission." :
+      "Google Sheets could not confirm the request. Reconnect or retry.");
+  }
+  return response.json();
+}
+async function readRows(range) {
+  const result=await sheetsRequest("/values/"+encodeURIComponent(range)+"?valueRenderOption=UNFORMATTED_VALUE");
+  return result.values || [];
+}
+function loadGoogle() {
+  if(window.google?.accounts?.oauth2) return Promise.resolve();
+  return new Promise((resolve,reject)=>{
+    const script=document.createElement("script");
+    script.src="https://accounts.google.com/gsi/client";
+    script.onload=resolve;
+    script.onerror=()=>reject(Error("Google sign-in could not load. Check your connection."));
+    document.head.append(script);
+  });
+}
+signIn.addEventListener("click",async()=>{
+  signIn.disabled=true;
+  recordsState.textContent="Opening Google sign-in…";
+  const failed=()=>{
+    disconnect();
+    recordsState.textContent="Sign-in cancelled or blocked. Allow the Google popup and retry.";
+  };
+  try {
+    await loadGoogle();
+    const client=google.accounts.oauth2.initTokenClient({
+      client_id:"507795912936-o5rktjnqvqpls43rglahljknspue4093.apps.googleusercontent.com",
+      scope:"https://www.googleapis.com/auth/spreadsheets",
+      include_granted_scopes:false,
+      error_callback:failed,
+      callback:async result=>{
+        if(!result.access_token) return failed();
+        authToken=result.access_token;
+        expiry=Date.now()+Number(result.expires_in)*1000;
+        const ticket=++session;
+        try {
+          const list=await readRows("Coaches!A2:B");
+          if(ticket!==session) return;
+          coaches=list.filter(row=>row[0]);
+          coachOptions.replaceChildren(...coaches.map(([name,phone])=>{
+            const option=document.createElement("option");
+            option.value=name;
+            option.label=phone || name;
+            return option;
+          }));
+          signIn.hidden=true;
+          el("signed-in").hidden=false;
+          saveVisit.disabled=false;
+          recordsState.textContent="Connected to Saranya Wellness Hub";
+          setTimeout(()=>{if(ticket===session) disconnect();},Number(result.expires_in)*1000);
+        } catch(error) {
+          disconnect();
+          recordsState.textContent=error.message;
+        }
+      }
+    });
+    client.requestAccessToken();
+  } catch(error) {
+    signIn.disabled=false;
+    recordsState.textContent=error.message;
+  }
+});
+el("disconnect").addEventListener("click",disconnect);
+coachField.addEventListener("input",()=>{
+  const found=coaches.filter(row=>row[0]===coachField.value);
+  phoneField.value=found.length===1 ? found[0][1] || "" : "";
+  previewMessage();
+});
+const cellInput=form.elements.namedItem("cell");
+function normalizedName(name) {
+  return name.trim().replace(/\s+/g," ").toLowerCase();
+}
+el("lookup").addEventListener("click",async()=>{
+  historyBox.replaceChildren();
+  const number=mobile(cellInput.value);
+  if(!number) { recordsState.textContent="Enter the customer’s number in Cell first."; return; }
+  const ticket=session;
+  recordsState.textContent="Looking up visits…";
+  try {
+    const all=await readRows("Assessments!A2:V");
+    if(ticket!==session || mobile(cellInput.value)!==number) return;
+    const visits=all.filter(row=>String(row[4])===number).sort((a,b)=>String(b[2]).localeCompare(String(a[2])));
+    recordsState.textContent=visits.length+" matching visit(s)";
+    for(const row of visits) {
+      const details=document.createElement("details");
+      const title=document.createElement("summary");
+      title.textContent=[row[3],row[2],row[5],row[10]&&row[10]+" kg"].filter(Boolean).join(" · ");
+      const readings=document.createElement("p");
+      readings.textContent=["Age","Reference","Height (cm)","Weight (kg)","Body fat (%)","Visceral fat","BMR","BMI","Metabolic age","Subcutaneous fat (%)","Muscle (%)","Follow-up"].map((label,i)=>label+" — "+(row[7+i] ?? "—")).join(" · ");
+      const use=document.createElement("button");
+      use.type="button";
+      use.textContent="Start a new visit for "+row[3];
+      use.addEventListener("click",()=>{
+        form.reset();
+        for(const [key,value] of Object.entries({name:row[3],cell:"+"+number,reference:row[8],height:row[9]})) {
+          form.elements.namedItem(key).value=value || "";
+        }
+        form.elements.namedItem("name").dispatchEvent(new Event("input",{bubbles:true}));
+        form.elements.namedItem("date").focus();
+      });
+      details.append(title,readings,use);
+      historyBox.append(details);
+    }
+  } catch(error) {recordsState.textContent=error.message;}
+});
+form.addEventListener("input",event=>{
+  if(["cell","name"].includes(event.target.name)) historyBox.replaceChildren();
+  visitId="";
+  el("storage-ok").checked=false;
+  savedState.textContent="";
+});
+function appendRecord(sheetId,fields) {
+  return {appendCells:{sheetId,fields:"userEnteredValue",rows:[{values:fields.map(value=>({
+    userEnteredValue:typeof value==="number"?{numberValue:value}:{stringValue:String(value??"")}
+  }))}]}};
+}
+let saving=false;
+saveVisit.addEventListener("click",async()=>{
+  if(saving || !report) return;
+  const d=report.data;
+  const number=mobile(d.cell);
+  const {coach,phone}=reportContact();
+  if(!number || !d.date || !coach) {
+    savedState.textContent="Enter a valid Cell, visit date and coach name to save.";
+    return;
+  }
+  if(!el("storage-ok").checked) {
+    savedState.textContent="Confirm the customer agrees to storage first.";
+    return;
+  }
+  saving=true;
+  saveVisit.disabled=true;
+  savedState.textContent="Saving…";
+  visitId ||= crypto.randomUUID();
+  const id=visitId;
+  const ticket=session;
+  const next=followDate.value;
+  const permission=el("share-ok").checked;
+  try {
+    const [customers,visits]=await Promise.all([readRows("Customers!A2:C"),readRows("Assessments!A2:A")]);
+    if(ticket!==session || id!==visitId || !el("storage-ok").checked) return;
+    if(!visits.some(row=>row[0]===id)) {
+      const known=customers.find(row=>String(row[2])===number && normalizedName(String(row[1]))===normalizedName(d.name));
+      const customerId=known?.[0] || "SWH-"+crypto.randomUUID();
+      const requests=[];
+      if(!known) requests.push(appendRecord(1255091145,[customerId,d.name,number,d.date,hub.branch]));
+      const measurement=key=>d[key]===""?"":Number(d[key]);
+      requests.push(appendRecord(519428562,[id,customerId,d.date,d.name,number,coach,phone,measurement("age"),d.reference,
+        ...["height","weight","fat","visceral","bmr","bmi","bma","sub","muscle"].map(measurement),
+        next,"Yes",permission?"Yes":"No",new Date().toISOString()]));
+      await sheetsRequest(":batchUpdate",{requests});
+    }
+    if(ticket===session && id===visitId) {
+      savedState.textContent="Visit saved. Review it in Assessments.";
+      historyBox.replaceChildren();
+    }
+  } catch(error) { if(id===visitId) savedState.textContent=error.message; }
+  finally {saving=false;saveVisit.disabled=!authToken;}
 });
 
 </script>
