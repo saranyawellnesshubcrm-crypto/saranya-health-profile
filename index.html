@@ -19,6 +19,13 @@ button{min-height:44px;padding:10px 18px;border:0;border-radius:5px;background:v
 [hidden]{display:none!important}
 .body-stage{margin:20px 0 24px;border:1px solid var(--line);background:#fffdf8;border-radius:8px;overflow:hidden}.body-stage h3{font:normal 1.4rem Georgia,serif;color:var(--wine);margin:16px 18px}.figure-labels{display:grid;grid-template-columns:1fr 1fr;text-align:center;gap:8px;padding:7px 12px 13px}.figure-labels strong,.figure-labels span{display:block}.figure-labels span{font-size:.88rem;color:var(--muted)}.figure-labels div:first-child strong{color:var(--wine)}.figure-labels div:last-child strong{color:var(--olive)}#figures{width:100%;height:auto;display:block}.view-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 16px}.view-controls label{display:flex;align-items:center;gap:9px;flex:1;min-width:160px;font-size:.88rem;font-weight:650}.view-controls input{accent-color:var(--wine);padding:0}.view-controls button{border:1px solid var(--line);background:#fbf3e8;color:var(--wine);min-height:36px;padding:4px 11px;font-size:.85rem}.view-controls button:hover{background:#f1dfd2}.body-stage .note{margin:10px 18px 16px}
 
+.pdf-options{border-top:1px solid var(--line);margin-top:24px;padding-top:18px}
+.pdf-options h3{font:normal 1.4rem Georgia,serif;margin:0;color:var(--wine)}
+.pdf-options summary{cursor:pointer;font-weight:650;padding:10px 0;color:var(--olive)}
+.contact-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:16px;margin:12px 0}
+.contact-grid label{font-size:.92rem;font-weight:600;color:var(--wine)}
+.contact-grid input,.contact-grid textarea{display:block;margin-top:5px;font:400 1rem/1.4 system-ui,sans-serif}
+.contact-grid textarea{background:#fffdf9;color:var(--ink);border:1px solid #baa295;border-radius:5px;padding:9px;width:100%;resize:vertical}
 .body-stage{background:white}
 #figures{background:linear-gradient(to right,#f4f8f7 49.9%,#e1e6e5 50%,#fafbfa 50.1%)}
 .figure-labels div:first-child strong{color:#135f5c}
@@ -80,6 +87,21 @@ button{min-height:44px;padding:10px 18px;border:0;border-radius:5px;background:v
 <tbody id="rows"></tbody>
 </table></div>
 <p class="note">The sheet provides ranges and categories. Shared endpoints can match multiple categories. Weight uses the selected column and the exact printed height row.</p>
+
+<section class="pdf-options" aria-labelledby="report-settings">
+  <h3 id="report-settings">PDF details</h3>
+  <p class="note">The PDF uses the fixed ranges from the report template. The 3D view follows the selected height and reference column.</p>
+  <details>
+    <summary>Add coach, services and branches (optional)</summary>
+    <div class="contact-grid">
+      <label>Coach name<input id="coach" type="text" autocomplete="off"></label>
+      <label>Contact number<input id="phone" type="tel" autocomplete="off"></label>
+      <label>Our services<textarea id="services" rows="3" placeholder="One service per line"></textarea></label>
+      <label>Branches<textarea id="branches" rows="3" placeholder="One location per line"></textarea></label>
+    </div>
+    <p class="note">Only filled sections appear in the PDF. These details stay in this tab for the next report.</p>
+  </details>
+</section>
 <div class="controls"><button type="button" id="download">Download PDF</button><span class="status" id="status" aria-live="polite"></span></div>
 </section>
 </main>
@@ -195,7 +217,7 @@ form.addEventListener("submit", event => {
     return [label,entered || "—",...compare(key,data)];
   });
   const column = form.elements.reference.selectedOptions[0].textContent;
-  report = {name:data.name, column:data.reference ? column : "Unselected", rows};
+  report = {data, name:data.name, column:data.reference ? column : "Unselected", rows};
   document.querySelector("#person").textContent = "Reference table column — "+report.column;
   document.querySelector("#rows").replaceChildren(...rows.map(row => {
     const tr = document.createElement("tr");
@@ -611,145 +633,237 @@ function updateStage(data) {
 const logo = document.querySelector("header img");
 document.documentElement.style.setProperty("--watermark",'url("'+logo.src+'")');
 
-function renderPages(snapshot) {
-  const width=1190, height=1684, left=68, right=width-left;
-  const pages=[];
-  const ink="#202020", gray="#565656";
-  const columns=[202,180,427,245];
-  let canvas,ctx,y;
-  function write(value,x,baseline,size,color=ink,bold=false,align="left",maxWidth=width) {
-    ctx.font=(bold?"bold ":"")+size+"px Arial";
-    ctx.fillStyle=color;
-    ctx.textAlign=align;
-    ctx.fillText(value,x,baseline,maxWidth);
-  }
-  function line(top) {
-    ctx.fillStyle="#d6d6d6";
-    ctx.fillRect(left,top,right-left,1.5);
-  }
-  function startPage() {
-    canvas=document.createElement("canvas");
-    canvas.width=width;
-    canvas.height=height;
-    ctx=canvas.getContext("2d");
-    ctx.fillStyle="#ffffff";
-    ctx.fillRect(0,0,width,height);
-    ctx.globalAlpha=.079;
-    ctx.drawImage(logo,110,728,970,970*logo.naturalHeight/logo.naturalWidth);
-    ctx.globalAlpha=1;
-    write("SARANYA WELLNESS HUB",left,77,20,gray,true);
-    write("Health Analysis Profile",left,138,46,ink,true);
-    write(snapshot.column,right,134,23,gray,false,"right");
-    line(165);
-    y=195;
-  }
-  function finishPage() {
-    line(1576);
-    write("Shared endpoints can match more than one category.",left,1618,20,gray);
-    write(String(pages.length+1),right,1618,20,gray,false,"right");
-    // Neutralize the embedded logo and the entire page before JPEG encoding.
-    const frame=ctx.getImageData(0,0,width,height);
-    const rgb=frame.data;
-    for(let i=0;i<rgb.length;i+=4) {
-      const tone=Math.round(.299*rgb[i]+.587*rgb[i+1]+.114*rgb[i+2]);
-      rgb[i]=rgb[i+1]=rgb[i+2]=tone;
+function reportContact() {
+  const fields = ["coach", "phone", "services", "branches"];
+  return Object.fromEntries(fields.map(id => [id, document.getElementById(id).value.trim()]));
+}
+
+// PDF targets are changes to the template limits. The on-screen comparison
+// keeps the height and gender tables used to construct the two models.
+function compositionRows(data) {
+  const age = data.age === "" ? null : Number(data.age);
+  function delta(raw, low, high, unit, strict = false) {
+    if (!raw) return "—";
+    const value = Number(raw);
+    const change = value < low ? low - value : value > high ? high - value : 0;
+    if (!change) {
+      if (strict && value === low) return "Increase";
+      if (strict && value === high) return "Decrease";
+      return "In range";
     }
-    ctx.putImageData(frame,0,0);
-    const image=canvas.toDataURL("image/jpeg",.96).split(",")[1];
-    pages.push(Uint8Array.from(atob(image),c=>c.charCodeAt(0)));
+    return (change > 0 ? "+" : "−") + formatNumber(Math.abs(change)) + unit;
   }
-  function wrap(text,space,bold) {
-    ctx.font=(bold?"bold ":"")+"21px Arial";
-    const lines=[];
-    let current="";
-    for(const word of text.split(/\s+/)) {
-      const next=current ? current+" "+word : word;
-      if(ctx.measureText(next).width<=space) { current=next; continue; }
-      if(current) lines.push(current);
-      current="";
-      for(const letter of word) {
-        if(ctx.measureText(current+letter).width>space) {
+  const show = (key, unit = "") => data[key] ? data[key] + unit : "—";
+  return [
+    ["WEIGHT", show("weight", " kg"), "65–68 kg", delta(data.weight, 65, 68, " kg")],
+    ["FAT %", show("fat", "%"), "14–20%", delta(data.fat, 14, 20, " pp")],
+    ["VISCERAL FAT", show("visceral"), "2–8", delta(data.visceral, 2, 8, "")],
+    ["SUBCUTANEOUS FAT %", show("sub", "%"), "<15%", delta(data.sub, 0, 15, " pp", true)],
+    ["METABOLIC AGE", show("bma"), age === null ? "—" : "≤" + age,
+      age === null ? "—" : delta(data.bma, 0, age, " yr")],
+    ["BMI", show("bmi"), "21–23", "—"],
+    ["BMR (RM)", show("bmr", " kcal"), "~1700 kcal", "—"],
+    ["SKELETAL MUSCLE %", show("muscle", "%"), ">33%", delta(data.muscle, 33, Infinity, " pp", true)]
+  ];
+}
+
+function renderPages(snapshot) {
+  const {data, body, contact = {}} = snapshot;
+  const width = 1190, height = 1684, left = 72, right = width - left;
+  const span = right - left, center = width / 2, end = 1618;
+  const ink = "#212121", gray = "#505050";
+  const pages = [];
+  let canvas, ctx, y;
+
+  function font(size, bold) {
+    return (bold ? "bold " : "") + size + "px Arial";
+  }
+  function write(value, x, base, size, bold = false, align = "left", available = span, color = ink) {
+    ctx.font = font(size, bold);
+    ctx.fillStyle = color;
+    ctx.textAlign = align;
+    ctx.fillText(value, x, base, available);
+  }
+  function rule(top, dark = false) {
+    ctx.fillStyle = dark ? "#494949" : "#d7d7d7";
+    ctx.fillRect(left, top, span, dark ? 2 : 1);
+  }
+  function heading(title, base, size = 26) {
+    write(title, center, base, size, true, "center");
+    const length = ctx.measureText(title).width;
+    ctx.fillRect(center - length / 2, base + 5, length, 1.6);
+  }
+  function wrap(text, available, size, bold = false) {
+    ctx.font = font(size, bold);
+    const lines = [];
+    let current = "";
+    for (const word of text.split(/\s+/)) {
+      const next = current ? current + " " + word : word;
+      if (ctx.measureText(next).width <= available) {
+        current = next;
+        continue;
+      }
+      if (current) lines.push(current);
+      current = "";
+      for (const character of word) {
+        if (ctx.measureText(current + character).width > available) {
           lines.push(current);
-          current="";
+          current = "";
         }
-        current+=letter;
+        current += character;
       }
     }
-    return [...lines,current];
+    return [...lines, current];
   }
-  function headings() {
-    ctx.fillStyle="#f2f2f2";
-    ctx.fillRect(left,y,right-left,46);
-    let x=left;
-    ["Field","Entered","Sheet reference","Comparison"].forEach((title,i)=>{
-      write(title,x+10,y+30,21,ink,true);
-      x+=columns[i];
+  function startPage() {
+    canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, height);
+    const ratio = logo.naturalHeight / logo.naturalWidth;
+    ctx.globalAlpha = .105;
+    ctx.drawImage(logo, 125, 556, 940, 940 * ratio);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(logo, center - 163, 37, 326, 326 * ratio);
+    rule(163, true);
+    y = 180;
+  }
+  function finishPage() {
+    // Convert the logo and canvas to neutral tones before embedding in the PDF.
+    const frame = ctx.getImageData(0, 0, width, height);
+    const rgb = frame.data;
+    for (let i = 0; i < rgb.length; i += 4) {
+      const tone = Math.round(.299 * rgb[i] + .587 * rgb[i + 1] + .114 * rgb[i + 2]);
+      rgb[i] = rgb[i + 1] = rgb[i + 2] = tone > 244 ? 255 : tone;
+    }
+    ctx.putImageData(frame, 0, 0);
+    const encoded = canvas.toDataURL("image/jpeg", .96).split(",")[1];
+    pages.push(Uint8Array.from(atob(encoded), c => c.charCodeAt(0)));
+  }
+  function ensure(space) {
+    if (y + space <= end) return;
+    finishPage();
+    startPage();
+  }
+  function personalLine(label, value, secondLabel, secondValue) {
+    const lines = wrap(value || "—", 482, 25);
+    lines.forEach((line, i) => {
+      ensure(43);
+      if (!i) {
+        write(label, left, y + 29, 21, true);
+        write(secondLabel, 775, y + 29, 21, true);
+        write(secondValue || "—", 923, y + 29, 25, false, "left", right - 923);
+      }
+      write(line, 260, y + 29, 25);
+      y += 43;
     });
-    y+=46;
+  }
+  function profile() {
+    heading("PERSONAL DETAILS", y + 20);
+    y += 42;
+    const gender = {male:"Male", female:"Female"}[data.reference];
+    personalLine("NAME", data.name, "GENDER", gender);
+    personalLine("DATE", data.date.split("-").reverse().join("-"), "AGE", data.age);
+    personalLine("MOBILE", data.cell, "HEIGHT", data.height && data.height + " cm");
+    y += 10;
+    rule(y, true);
+    ensure(554);
+    heading("BODY COMPOSITION PROFILE", y + 41, 28);
+    y += 64;
+    const columns = [475, 722, 988];
+    ["PRESENT", "HEALTHY RANGE", "TARGET"].forEach((text, i) => {
+      write(text, columns[i], y + 32, 22, true, "center");
+    });
+    y += 48;
+    rule(y, true);
+    for (const [title, present, range, target] of compositionRows(data)) {
+      write(title, left, y + 34, 22, true, "left", 308);
+      write(present, columns[0], y + 34, 25, true, "center", 190);
+      write(range, columns[1], y + 34, 25, false, "center", 240);
+      write(target, columns[2], y + 34, 25, true, "center", 216);
+      y += 46;
+      rule(y);
+    }
+    write("Targets show the change to the nearest template limit. pp = percentage points.", left, y + 30, 20, false, "left", span, gray);
+    write("The ranges are fixed examples. The metabolic age limit uses your entered age.", left, y + 57, 20, false, "left", span, gray);
+    y += 74;
+  }
+  function figures() {
+    if (!body) return;
+    ensure(302);
+    rule(y, true);
+    const view = document.createElement("canvas");
+    view.width = 960;
+    view.height = 724;
+    paintComparison(view, body, snapshot.angle, snapshot.overlay, true);
+    ctx.drawImage(view, left + 33, y + 10, 334, 252);
+    write("Entered", left + 116, y + 285, 20, true, "center");
+    write("Reference", left + 284, y + 285, 20, true, "center");
+    const x = left + 448;
+    write("3D BODY COMPARISON", x, y + 49, 25, true);
+    write("Selected view   " + snapshot.angle + "°", x, y + 91, 23);
+    write("Entered weight   " + body.weight + " kg", x, y + 127, 23, false, "left", 590);
+    const modelLabel = body.estimated ? "Estimated midpoint" : "Height table midpoint";
+    write(modelLabel + "   " + body.midpoint + " kg", x, y + 163, 23);
+    const note = (snapshot.overlay ? "The dashed line marks the reference shape. " : "") +
+      "The models illustrate the website’s height and gender comparison. Actual body shape can vary.";
+    wrap(note, 588, 20).forEach((line, i) => write(line, x, y + 207 + i * 25, 20, false, "left", 588, gray));
+    y += 302;
+  }
+  function contactSection() {
+    const {coach, phone} = contact;
+    if (!coach && !phone) return;
+    const names = coach ? wrap(coach, phone ? 430 : span - 190, 23) : [];
+    const numbers = phone ? wrap(phone, coach ? 253 : span - 182, 23) : [];
+    const count = Math.max(names.length, numbers.length);
+    ensure(Math.min(1420, 73 + count * 32));
+    rule(y, true);
+    heading("FOR FURTHER DETAILS PLEASE CONTACT", y + 32, 21);
+    y += 47;
+    for (let i = 0; i < count; i++) {
+      ensure(32);
+      if (names[i]) {
+        if (!i) write("COACH NAME", left, y + 24, 20, true);
+        write(names[i], left + 176, y + 24, 23);
+      }
+      if (numbers[i]) {
+        const x = coach ? 722 : left;
+        if (!i) write("CONTACT", x, y + 24, 20, true);
+        write(numbers[i], x + 137, y + 24, 23);
+      }
+      y += 32;
+    }
+    y += 15;
+  }
+  function listSection(title, content) {
+    if (!content) return;
+    const text = content.split(/\r?\n/).map(s => s.trim()).filter(Boolean).join("   •   ");
+    const lines = wrap(text, span - 50, 21);
+    let offset = 0;
+    while (offset < lines.length) {
+      ensure(Math.min(1400, 76 + (lines.length - offset) * 29));
+      const count = Math.min(lines.length - offset, Math.floor((end - y - 76) / 29));
+      heading(title, y + 28, 22);
+      ctx.strokeStyle = "#858585";
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(left, y + 44, span, count * 29 + 18);
+      for (let i = 0; i < count; i++) {
+        write(lines[offset + i], center, y + 75 + i * 29, 21, false, "center");
+      }
+      y += 76 + count * 29;
+      offset += count;
+    }
   }
   startPage();
-  const pair=snapshot.body;
-  if(pair) {
-    const view=document.createElement("canvas");
-    view.width=960;
-    view.height=724;
-    paintComparison(view,pair,snapshot.angle,snapshot.overlay,true);
-    write("Entered",left+145,220,23,ink,true,"center");
-    write(pair.estimated?"Estimated midpoint":"Sheet midpoint",left+435,220,23,ink,true,"center");
-    write(pair.weight+" kg",left+145,250,22,gray,false,"center",255);
-    write(pair.midpoint+" kg",left+435,250,22,gray,false,"center");
-    ctx.drawImage(view,left,258,580,437);
-    const side=left+612;
-    write("Range comparison",side,221,26,ink,true);
-    let baseline=272;
-    for(const m of snapshot.metrics) {
-      write(m.title+"   "+m.reading,side,baseline,21,ink,true,"left",200);
-      write(m.result,right,baseline,21,ink,m.outside,"right",223);
-      write("Reference   "+m.label,side,baseline+28,20,gray);
-      baseline+=77;
-    }
-    if(!snapshot.metrics.length) write("No matching reference readings.",side,baseline,21,gray);
-    write("View "+snapshot.angle+"°   ·   "+pair.scale+" cm",side,677,20,gray);
-    write(snapshot.overlay ? "Dashed line = reference outline. Shading marks differences between the two model shapes." :
-      "Illustrative shapes shown at the same scale.",left,731,20,gray);
-    write((pair.estimated?"The reference weight is interpolated between heights. ":"")+
-      "Individual fat and muscle locations are unknown.",left,759,20,gray);
-    y=791;
-  } else if(snapshot.metrics.length) {
-    write("Range comparison",left,y+25,26,ink,true);
-    y+=44;
-    for(const m of snapshot.metrics) {
-      write(m.title+"   "+m.reading,left,y+24,21,ink,true,"left",340);
-      write("Reference   "+m.label,left+370,y+24,21,gray);
-      write(m.result,right,y+24,21,ink,m.outside,"right",330);
-      y+=35;
-    }
-    y+=22;
-  }
-  headings();
-  for(const row of snapshot.rows) {
-    const lines=row.map((v,i)=>wrap(v,columns[i]-20,i===0));
-    const total=Math.max(...lines.map(cell=>cell.length));
-    let offset=0;
-    while(offset<total) {
-      if(y+34>1502) { finishPage(); startPage(); headings(); }
-      const count=Math.min(total-offset,Math.floor((1502-y-10)/24));
-      let x=left;
-      lines.forEach((cell,i)=>{
-        cell.slice(offset,offset+count).forEach((v,j)=>write(v,x+10,y+24+j*24,21,ink,!i));
-        x+=columns[i];
-      });
-      y+=count*24+10;
-      line(y);
-      offset+=count;
-    }
-  }
-  const key=[];
-  if(snapshot.metrics.some(m=>m.title==="Body fat" || m.title==="Muscle mass")) key.push("pp = percentage points.");
-  if(snapshot.metrics.some(m=>m.title==="Visceral fat")) key.push("¹ Visceral fat includes the excellent and normal bands.");
-  write(key.join("   "),left,1544,20,gray);
+  profile();
+  figures();
+  contactSection();
+  listSection("OUR SERVICES", contact.services);
+  listSection("BRANCHES", contact.branches);
   finishPage();
-  return {pages,width,height};
+  return {pages, width, height};
 }
 
 function buildPdf({pages,width,height}) {
@@ -800,7 +914,7 @@ download.addEventListener("click",async () => {
     const safeName = Array.from(snapshot.name.replace(/[<>:"/\\|?*\u0000-\u001f]+/g,"_")
       .replace(/\s+/g,"_").replace(/^[.]+|[.]+$/g,"")).slice(0,100).join("") || "Health_Profile";
     const link = document.createElement("a");
-    const url = URL.createObjectURL(buildPdf(renderPages({...snapshot,angle:Number(angleInput.value),overlay:outlineToggle.checked})));
+    const url = URL.createObjectURL(buildPdf(renderPages({...snapshot,angle:Number(angleInput.value),overlay:outlineToggle.checked,contact:reportContact()})));
     link.href = url;
     link.download = (/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(safeName) ? "_" : "")+safeName+".pdf";
     document.body.append(link);
