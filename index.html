@@ -50,6 +50,13 @@ button{min-height:44px;padding:10px 18px;border:0;border-radius:5px;background:v
 .metric.outside{background:#e8f3f1;border-left:3px solid #277771}
 .metric.outside span:last-child{font-weight:700;color:#135f5c}
 @media(max-width:540px){.view-controls label{flex-basis:100%}.figure-labels{font-size:.85rem}.view-controls button{flex:1}.figure-labels span{font-size:.8rem}}
+
+.follow{display:block;max-width:280px;margin:16px 0}
+#sharing summary{cursor:pointer;color:#245b49;font-weight:600;margin:12px 0}
+#message{white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;background:#fff;border-radius:6px}
+.permission,.actions{display:flex;gap:10px;align-items:center;margin:16px 0}
+.permission input{width:18px;height:18px;min-height:18px;flex:none;accent-color:#245b49}
+.actions{flex-wrap:wrap}.actions button{background:#146346}button:disabled{opacity:.55;cursor:default}
 </style>
 </head>
 <body>
@@ -100,6 +107,20 @@ button{min-height:44px;padding:10px 18px;border:0;border-radius:5px;background:v
     <label>Contact number (optional)<input id="phone" type="tel" autocomplete="off" placeholder="Enter your phone number"></label>
   </div>
   <p class="note">The PDF includes our services, Beeramguda branch and website. It uses the report template’s fixed ranges and your selected 3D view.</p>
+</section>
+
+<section class="pdf-options" id="sharing">
+<h3>Share with customer</h3>
+<label class="follow">Next follow-up (optional)<input type="date" id="follow"></label>
+<strong id="recipient"></strong>
+<details><summary>Preview WhatsApp message</summary><p id="message"></p></details>
+<label class="permission"><input type="checkbox" id="share-ok"> The customer agrees to receive these results via WhatsApp.</label>
+<div class="actions">
+<button type="button" id="send-file">Share PDF</button>
+<button type="button" id="chat">Open WhatsApp</button>
+</div>
+<p class="note">Share PDF opens your device’s share menu. Choose WhatsApp and check the customer’s number. Some phones share only the file. Open WhatsApp prepares a text message in the customer’s chat.</p>
+<p id="share-status" role="status"></p>
 </section>
 <div class="controls"><button type="button" id="download">Download PDF</button><span class="status" id="status" aria-live="polite"></span></div>
 </section>
@@ -933,6 +954,12 @@ function buildPdf({pages,width,height,websiteBox}) {
   return new Blob(parts,{type:"application/pdf"});
 }
 
+function makeDocument(snapshot) {
+  const name=Array.from(snapshot.name.replace(/[<>:"/\\|?*\u0000-\u001f]+/g,"_")
+    .replace(/\s+/g,"_").replace(/^[.]+|[.]+$/g,"")).slice(0,100).join("") || "Health_Profile";
+  const filename=(/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(name) ? "_" : "")+name+".pdf";
+  return {filename,blob:buildPdf(renderPages({...snapshot,angle:Number(angleInput.value),overlay:outlineToggle.checked,contact:reportContact()}))};
+}
 const download = document.querySelector("#download");
 download.addEventListener("click",async () => {
   if (!report) return;
@@ -941,12 +968,11 @@ download.addEventListener("click",async () => {
   try {
     await logo.decode();
     if (report !== snapshot) return;
-    const safeName = Array.from(snapshot.name.replace(/[<>:"/\\|?*\u0000-\u001f]+/g,"_")
-      .replace(/\s+/g,"_").replace(/^[.]+|[.]+$/g,"")).slice(0,100).join("") || "Health_Profile";
+    const {filename,blob}=makeDocument(snapshot);
     const link = document.createElement("a");
-    const url = URL.createObjectURL(buildPdf(renderPages({...snapshot,angle:Number(angleInput.value),overlay:outlineToggle.checked,contact:reportContact()})));
+    const url = URL.createObjectURL(blob);
     link.href = url;
-    link.download = (/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(safeName) ? "_" : "")+safeName+".pdf";
+    link.download = filename;
     document.body.append(link);
     link.click();
     link.remove();
@@ -957,6 +983,87 @@ download.addEventListener("click",async () => {
     console.error(error);
   } finally {
     download.disabled = false;
+  }
+});
+
+const el = id => document.getElementById(id);
+const sharePanel = el("sharing");
+const shareStatus = el("share-status");
+const followDate = el("follow");
+function mobile(value) {
+  let digits = value.replace(/[\s().-]/g,"");
+  if (/^0?[6-9]\d{9}$/.test(digits)) digits = "91"+digits.slice(-10);
+  return /^\+?[1-9]\d{7,14}$/.test(digits) ? digits.replace(/^\+/,"") : "";
+}
+function messageText() {
+  const d = report.data;
+  const {coach,phone} = reportContact();
+  const readings = [
+    ["Height",d.height," cm"],["Weight",d.weight," kg"],["Body fat",d.fat,"%"],
+    ["Visceral fat",d.visceral,""],["Subcutaneous fat",d.sub,"%"],["Metabolic age",d.bma," years"],
+    ["BMI",d.bmi,""],["BMR",d.bmr," kcal"],["Skeletal muscle",d.muscle,"%"]
+  ].filter(([,value])=>value).map(([label,value,unit])=>"• "+label+" — "+value+unit);
+  const date = raw => raw.split("-").reverse().join("-");
+  return [
+    "Hello "+d.name+",",
+    "This is "+(coach || "your coach")+" from Saranya Wellness Hub, Beeramguda. Thank you for visiting us.",
+    "*Body composition assessment*"+(d.date?" · "+date(d.date):""),
+    readings.join("\n"),
+    followDate.value && "Next follow-up — "+date(followDate.value),
+    "Please reply if you would like to review these readings or discuss your next steps.",
+    [coach,phone,hub.url].filter(Boolean).join("\n")
+  ].filter(Boolean).join("\n\n");
+}
+function previewMessage() {
+  if (!report) return;
+  const number = mobile(report.data.cell);
+  el("recipient").textContent=number ? "Customer · +"+number : "Enter a valid Cell number above. Include the country code outside India.";
+  el("message").textContent=messageText();
+  el("chat").disabled=!number;
+  shareStatus.textContent="";
+}
+for(const field of [coachField,phoneField,followDate]) field.addEventListener("input",previewMessage);
+form.addEventListener("input", event=>{
+  el("share-ok").checked=false;
+  if(["name","cell","date"].includes(event.target.name)) followDate.value="";
+});
+form.addEventListener("submit",previewMessage);
+function readyToShare() {
+  if(!report) return false;
+  if(!coachField.value.trim()) {
+    shareStatus.textContent="Enter the coach’s name before sharing.";
+    coachField.focus();
+    return false;
+  }
+  if(!el("share-ok").checked) {
+    shareStatus.textContent="Please confirm the customer has agreed to receive this report.";
+    return false;
+  }
+  return true;
+}
+el("chat").addEventListener("click",()=>{
+  if(!readyToShare()) return;
+  const number=mobile(report.data.cell);
+  if(!number) return;
+  window.open("https://wa.me/"+number+"?text="+encodeURIComponent(messageText()),"_blank","noopener,noreferrer");
+  shareStatus.textContent="Review the message in WhatsApp and tap Send. Attach the PDF separately if needed.";
+});
+el("send-file").addEventListener("click",async()=>{
+  if(!readyToShare()) return;
+  const snapshot=report;
+  try {
+    await logo.decode();
+    if(snapshot!==report) return;
+    const {blob,filename}=makeDocument(snapshot);
+    const file=new File([blob],filename,{type:"application/pdf"});
+    if(!navigator.share || !navigator.canShare?.({files:[file]})) {
+      shareStatus.textContent="File sharing is unavailable here. Download the PDF and attach it in the customer’s WhatsApp chat.";
+      return;
+    }
+    await navigator.share({files:[file],text:messageText()});
+    shareStatus.textContent="Check WhatsApp to confirm the recipient and message.";
+  } catch(error) {
+    shareStatus.textContent=error.name==="AbortError"?"Sharing cancelled.":"Couldn’t share the file. Download the PDF and attach it in WhatsApp.";
   }
 });
 
