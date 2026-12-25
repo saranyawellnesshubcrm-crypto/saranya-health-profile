@@ -57,11 +57,15 @@ button{min-height:44px;padding:10px 18px;border:0;border-radius:5px;background:v
 .permission,.actions{display:flex;gap:10px;align-items:center;margin:16px 0}
 .permission input{width:18px;height:18px;min-height:18px;flex:none;accent-color:#245b49}
 .actions{flex-wrap:wrap}.actions button{background:#146346}button:disabled{opacity:.55;cursor:default}
-#sharing .actions button:not(#send-file){background:white;color:#146346;border:1px solid #146346}
-#send-file{display:inline-flex;align-items:center;justify-content:center;gap:9px}
-#send-file:before{content:"";width:18px;height:18px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2'%3E%3Ccircle cx='18' cy='5' r='3'/%3E%3Ccircle cx='18' cy='19' r='3'/%3E%3Ccircle cx='6' cy='12' r='3'/%3E%3Cpath d='M9 11l6-4M9 13l6 4'/%3E%3C/svg%3E")}
+#sharing .actions button:not(#chat){background:white;color:#146346;border:1px solid #146346}
+#chat{display:inline-flex;align-items:center;justify-content:center;gap:9px}
+#chat:before{content:"";width:18px;height:18px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2'%3E%3Ccircle cx='18' cy='5' r='3'/%3E%3Ccircle cx='18' cy='19' r='3'/%3E%3Ccircle cx='6' cy='12' r='3'/%3E%3Cpath d='M9 11l6-4M9 13l6 4'/%3E%3C/svg%3E")}
 #share-status{color:#184b38;font-weight:600}
-#share-help{padding-left:1.4em;line-height:1.5}#share-help li+li{margin-top:6px}
+#access{background:#f2f6ed;border:1px solid #cedaca;border-radius:10px;padding:16px}
+#access-code{font:600 1.1rem monospace;overflow-wrap:anywhere;user-select:all}
+#reader{max-width:520px;margin:auto}#reader a{background:#146346;color:white;text-decoration:none;border-radius:6px;padding:12px 16px}
+#reader input{display:block;width:100%;margin:8px 0 16px}
+[hidden]{display:none!important}
 @media(max-width:600px){#sharing .actions button{width:100%}}
 .records{margin:16px 0;padding:12px;background:#f2f3e9;border-radius:6px}.records summary{cursor:pointer;color:#255047;font-weight:600}.records details{padding:9px 0;border-top:1px solid #ccc;overflow-wrap:anywhere}.records button{background:#245b49}</style>
 </head>
@@ -131,18 +135,16 @@ button{min-height:44px;padding:10px 18px;border:0;border-radius:5px;background:v
 <h3>Share on WhatsApp</h3>
 <label class="follow">Next follow-up (optional)<input type="date" id="follow"></label>
 <strong id="recipient"></strong>
-<details><summary>Preview caption</summary><p id="message"></p></details>
-<label class="permission"><input type="checkbox" id="share-ok"> The customer agrees to receive these results via WhatsApp.</label>
-<div class="actions">
-<button type="button" id="send-file" aria-describedby="share-help">Copy caption &amp; share PDF</button>
-<button type="button" id="copy-message">Copy caption</button>
-<button type="button" id="chat">WhatsApp text only</button>
+
+<label class="permission"><input type="checkbox" id="share-ok"> The customer agrees to receive a private report link via WhatsApp.</label>
+<div id="access" hidden>
+<strong>Customer access code</strong>
+<div class="actions"><code id="access-code"></code><button type="button" id="copy-code">Copy code</button></div>
+<p class="note">Give this code separately, in person or by phone. It is not included in WhatsApp. Keep it until the customer opens the report. Editing the report or reloading creates a different code for a new link.</p>
+<details><summary>Preview WhatsApp message</summary><p id="message"></p></details>
 </div>
-<ol class="note" id="share-help">
-<li><strong>Copy caption &amp; share PDF</strong> copies the customer’s results to your clipboard and shares only the file.</li>
-<li>Choose WhatsApp or WhatsApp Business. Verify your account and select the number shown above.</li>
-<li>In the PDF preview, paste into <strong>Add a caption</strong>. Check the name and number before tapping <strong>Send</strong>. If there’s no caption box, cancel to avoid sending the PDF alone.</li>
-</ol>
+<div class="actions"><button type="button" id="chat" disabled>Open customer chat in WhatsApp</button></div>
+<p class="note">Verify the number above. WhatsApp opens a draft from your signed-in account. Check the recipient before sending. Anyone with both the link and code can open the PDF.</p>
 <p id="share-status" role="status"></p>
 </section>
 
@@ -159,7 +161,18 @@ button{min-height:44px;padding:10px 18px;border:0;border-radius:5px;background:v
   <ul><li>Weight loss &amp; weight gain</li><li>Bone &amp; joint health</li><li>Skin &amp; hair health</li><li>Healthy meal plate planning</li><li>Heart health</li><li>Digestive health</li><li>Brain health</li><li>Children’s nutrition</li><li>Balanced nutrition</li></ul>
   <p>Beeramguda branch <span aria-hidden="true">·</span> <a href="https://saranya-wellness-hub.web.app/" target="_blank" rel="noopener noreferrer">saranya-wellness-hub.web.app</a></p>
 </footer>
-</main>
+
+<section id="reader" class="panel" hidden>
+<h2>Open your report</h2>
+<form id="unlock-form">
+<p>Your coach provides the access code separately. Paste the full code below, including any dashes or underscores.</p>
+<label>Access code<input id="passcode" type="password" required autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64"></label>
+<button id="unlock" type="submit">Unlock PDF</button>
+</form>
+<p id="unlock-state" role="status"></p>
+<div id="pdf-links" class="actions" hidden><a id="view-pdf" target="_blank" rel="noopener noreferrer">View PDF</a><a id="get-pdf" download>Download PDF</a></div>
+<p class="note">Keep your link and code private. Close this tab when you finish.</p>
+</section></main>
 <script>
 "use strict";
 const fields = [
@@ -1015,152 +1028,142 @@ download.addEventListener("click",async () => {
   }
 });
 
-const el = id => document.getElementById(id);
-const sharePanel = el("sharing");
-const shareStatus = el("share-status");
-const followDate = el("follow");
+const el=id=>document.getElementById(id);
+const shareStatus=el("share-status"), followDate=el("follow"), consent=el("share-ok"), chat=el("chat");
 function mobile(value) {
   let digits = value.replace(/[\s().-]/g,"");
   if (/^0?[6-9]\d{9}$/.test(digits)) digits = "91"+digits.slice(-10);
   return /^\+?[1-9]\d{7,14}$/.test(digits) ? digits.replace(/^\+/,"") : "";
 }
-function messageText() {
-  const d = report.data;
-  const {coach,phone} = reportContact();
-  const readings = [
-    ["Height",d.height," cm"],["Weight",d.weight," kg"],["Body fat",d.fat,"%"],
-    ["Visceral fat",d.visceral,""],["Subcutaneous fat",d.sub,"%"],["Metabolic age",d.bma," years"],
-    ["BMI",d.bmi,""],["BMR",d.bmr," kcal"],["Skeletal muscle",d.muscle,"%"]
-  ].filter(([,value])=>value).map(([label,value,unit])=>"• "+label+" — "+value+unit);
-  const date = raw => raw.split("-").reverse().join("-");
-  return [
-    "Hello "+d.name+",",
-    "This is "+(coach || "your coach")+" from Saranya Wellness Hub, Beeramguda. Thank you for visiting us.",
-    "*Body composition assessment*"+(d.date?" · "+date(d.date):""),
-    readings.join("\n"),
-    followDate.value && "Next follow-up — "+date(followDate.value),
-    "Please reply if you would like to review these readings or discuss your next steps.",
-    [coach,phone,hub.url].filter(Boolean).join("\n")
-  ].filter(Boolean).join("\n\n");
+const reportRoot="https://saranyawellnesshubcrm-crypto.github.io/saranya-health-profile/#pdf1=";
+const reportKeys="name date cell age height weight fat visceral bmr bmi bma sub muscle reference".split(" ");
+function pack(bytes) {
+  return btoa(String.fromCharCode(...bytes)).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
 }
-function previewMessage() {
-  if (!report) return;
-  resetCaption();
-  const number = mobile(report.data.cell);
-  el("recipient").textContent=number ? "Customer · +"+number : "Enter a valid Cell number above. Include the country code outside India.";
-  el("message").textContent=messageText();
-  el("chat").disabled=!number;
+function unpack(s) {
+  if(!/^[a-zA-Z0-9_-]+$/.test(s)||s.length>1600) throw Error();
+  const bytes=Uint8Array.from(atob(s.replaceAll("-","+").replaceAll("_","/")),c=>c.charCodeAt(0));
+  if(pack(bytes)!==s) throw Error();
+  return bytes;
+}
+function reportInput(){
+  const {coach,phone}=reportContact();
+  return JSON.stringify([reportKeys.map(k=>report.data[k]||""),coach,phone,Number(angleInput.value),outlineToggle.checked]);
+}
+async function protectReport(input) {
+  const bytes=new TextEncoder().encode(input);
+  if(bytes.length>1100) throw Error("Please shorten the name or contact details.");
+  const raw=crypto.getRandomValues(new Uint8Array(16));
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const key=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["encrypt"]);
+  const sealed=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,bytes);
+  return {code:pack(raw),link:reportRoot+pack([...iv,...new Uint8Array(sealed)])};
+}
+async function unlockReport(token,code) {
+  const sealed=unpack(token), raw=unpack(code.trim());
+  if(raw.length!==16) throw Error();
+  const key=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["decrypt"]);
+  const clear=await crypto.subtle.decrypt({name:"AES-GCM",iv:sealed.slice(0,12)},key,sealed.slice(12));
+  const [values,coach,phone,angle,overlay]=JSON.parse(new TextDecoder().decode(clear));
+  if(!Array.isArray(values)||values.length!==reportKeys.length||![...values,coach,phone].every(v=>typeof v==="string")||!Number.isFinite(angle)||Math.abs(angle)>180||typeof overlay!=="boolean") throw Error();
+  const data=Object.fromEntries(reportKeys.map((k,i)=>[k,values[i]]));
+  return {name:data.name,data,body:bodyModels(data),contact:{coach,phone},angle,overlay};
+}
+function messageText(link) {
+  const {coach,phone}=reportContact();
+  return ["Hello "+report.data.name+",","This is "+coach+" from Saranya Wellness Hub, Beeramguda. Thank you for visiting us.",
+    "Your body composition report is ready. Open the link below and enter the access code I provide separately to view your PDF.",
+    link,followDate.value && "Next follow-up — "+followDate.value.split("-").reverse().join("-"),
+    "Please keep the link and code private. Reply here if you have any questions.",
+    [coach,phone,hub.url].filter(Boolean).join("\n")].filter(Boolean).join("\n\n");
+}
+function whatsappURL(number,link){
+  return "https://wa.me/"+number+"?text="+encodeURIComponent(messageText(link));
+}
+let activeLink=null, generation=0;
+function clearLink(){
+  generation++;
+  activeLink=null;
+  el("access").hidden=true;
+  el("access-code").textContent="";
+  el("message").textContent="";
+  chat.disabled=true;
   shareStatus.textContent="";
 }
-for(const field of [coachField,phoneField,followDate]) field.addEventListener("input",previewMessage);
-form.addEventListener("input", event=>{
-  el("share-ok").checked=false;
+async function previewMessage(){
+  const previous=activeLink;
+  clearLink();
+  if(!report) return;
+  const number=mobile(report.data.cell);
+  el("recipient").textContent=number ? report.data.name+" · +"+number : "Enter a valid Cell above. Include the country code outside India.";
+  if(!consent.checked || !number) return;
+  if(!reportContact().coach){shareStatus.textContent="Enter the coach’s name above.";return;}
+  const input=reportInput(), ticket=generation;
+  try {
+    const item=previous?.input===input?previous:await protectReport(input);
+    if(ticket!==generation||!report||!consent.checked||reportInput()!==input) return;
+    if(whatsappURL(number,item.link).length>3900) throw Error("Please shorten the name or contact details.");
+    activeLink={...item,input};
+    el("access-code").textContent=item.code;
+    el("message").textContent=messageText(item.link);
+    el("access").hidden=false;
+    chat.disabled=false;
+  } catch(e) {
+    if(ticket===generation) shareStatus.textContent=e.message?.startsWith("Please shorten")?e.message:"Could not protect this report. Use a current browser with HTTPS.";
+  }
+}
+for(const field of [coachField,phoneField,followDate,angleInput]) field.addEventListener("input",previewMessage);
+for(const button of stage.querySelectorAll("[data-angle]")) button.addEventListener("click",previewMessage);
+outlineToggle.addEventListener("change",previewMessage);
+consent.addEventListener("change",previewMessage);
+form.addEventListener("input",event=>{
+  consent.checked=false;
+  clearLink();
   if(["name","cell","date"].includes(event.target.name)) followDate.value="";
 });
-form.addEventListener("submit",previewMessage);
-function readyToShare() {
-  if(!report) return false;
-  if(!coachField.value.trim()) {
-    shareStatus.textContent="Enter the coach’s name before sharing.";
-    coachField.focus();
-    return false;
-  }
-  if(!el("share-ok").checked) {
-    shareStatus.textContent="Please confirm the customer has agreed to receive this report.";
-    return false;
-  }
-  return true;
-}
-el("chat").addEventListener("click",()=>{
-  if(!readyToShare()) return;
+form.addEventListener("submit",()=>{consent.checked=false;previewMessage();});
+el("copy-code").addEventListener("click",async()=>{
+  if(!activeLink||!consent.checked) return;
+  try {
+    await navigator.clipboard.writeText(activeLink.code);
+    shareStatus.textContent="Code copied. Give it to the customer separately from the link.";
+  } catch {shareStatus.textContent="Select and copy the access code manually.";}
+});
+chat.addEventListener("click",()=>{
+  if(!report||!activeLink||!consent.checked||activeLink.input!==reportInput()) return;
   const number=mobile(report.data.cell);
   if(!number) return;
-  window.open("https://wa.me/"+number+"?text="+encodeURIComponent(messageText()),"_blank","noopener,noreferrer");
-  shareStatus.textContent="Review the message in WhatsApp and tap Send. Attach the PDF separately if needed.";
+  window.open(whatsappURL(number,activeLink.link),"_blank","noopener,noreferrer");
+  shareStatus.textContent="Check +"+number+" in WhatsApp, then tap Send. Keep this page open until you’ve provided the code.";
 });
-el("copy-message").addEventListener("click",async()=>{
-  if(!readyToShare()) return;
-  try {
-    await navigator.clipboard.writeText(messageText());
-    shareStatus.textContent="Caption copied. Paste it into Add a caption on the PDF preview.";
-  } catch {
-    el("message").parentElement.open=true;
-    shareStatus.textContent="Select and copy the message in the preview above.";
-  }
-});
-const sendFile=el("send-file");
-let manualCaption=false;
-function resetCaption(){
-  manualCaption=false;
-  sendFile.textContent="Copy caption & share PDF";
+function showCustomer(token){
+  document.querySelector("main").replaceChildren(document.querySelector("header"),el("reader"));
+  document.querySelector("header p").textContent="Your private PDF report";
+  el("reader").hidden=false;
+  const unlock=el("unlock"), state=el("unlock-state");
+  el("unlock-form").addEventListener("submit",async e=>{
+    e.preventDefault();
+    unlock.disabled=true;
+    state.textContent="Opening your report…";
+    try{
+      const snapshot=await unlockReport(token,el("passcode").value);
+      await logo.decode();
+      const url=URL.createObjectURL(buildPdf(renderPages(snapshot)));
+      const link=el("view-pdf");
+      link.href=url;
+      el("get-pdf").href=url;
+      el("get-pdf").download=snapshot.name.replace(/[^\p{L}\p{N}_-]+/gu,"_").slice(0,100)+".pdf";
+      el("passcode").value="";
+      el("unlock-form").hidden=true;
+      el("pdf-links").hidden=false;
+      state.textContent="Your PDF is ready.";
+    } catch {
+      state.textContent="Could not open this report. Check the full link and case-sensitive code with your coach.";
+      unlock.disabled=false;
+    }
+  });
 }
-const noFiles="This browser cannot share PDFs. Try the link in your phone’s browser, or use WhatsApp text only and attach a downloaded PDF.";
-let prepared;
-function reportFile() {
-  const key=JSON.stringify([angleInput.value,outlineToggle.checked,reportContact()]);
-  if(prepared?.snapshot!==report || prepared.key!==key) {
-    const {blob,filename}=makeDocument(report);
-    prepared={snapshot:report,key,file:new File([blob],filename,{type:"application/pdf"})};
-  }
-  return prepared.file;
-}
-form.addEventListener("input",()=>{prepared=null;});
-el("share-ok").addEventListener("change",()=>{
-  resetCaption();
-  prepared=null;
-  shareStatus.textContent="";
-  if(!el("share-ok").checked || !report) return;
-  if(!navigator.share) { shareStatus.textContent=noFiles; return; }
-  const snapshot=report;
-  logo.decode().then(()=>{
-    if(snapshot===report && el("share-ok").checked && coachField.value.trim()) reportFile();
-  }).catch(()=>{}); // Retry on click if the logo was still loading.
-});
-sendFile.addEventListener("click",async()=>{
-  if(!readyToShare()) return;
-  if(!navigator.share) { shareStatus.textContent=noFiles; return; }
-  const snapshot=report;
-  sendFile.disabled=true;
-  try {
-    if(!logo.complete || !logo.naturalWidth) await logo.decode();
-    if(snapshot!==report || !readyToShare()) return;
-    const files=[reportFile()];
-    if(navigator.canShare && !navigator.canShare({files})) {
-      shareStatus.textContent=noFiles;
-      return;
-    }
-    const caption=messageText();
-    const current=()=>snapshot===report && el("share-ok").checked && caption===messageText() && coachField.value.trim();
-    if(!manualCaption) {
-      try {
-        await navigator.clipboard.writeText(caption);
-      } catch {
-        if(!current()) return;
-        el("message").parentElement.open=true;
-        manualCaption=true;
-        sendFile.textContent="I copied the caption — share PDF";
-        shareStatus.textContent="Automatic copying is blocked. Select and copy the full caption above, then tap the share button again.";
-        return;
-      }
-    }
-    if(!current()) return;
-    shareStatus.textContent="Paste into Add a caption in WhatsApp before sending.";
-    await navigator.share({files});
-    if(current()) {
-      resetCaption();
-      shareStatus.textContent="Check the caption and recipient in WhatsApp. Only WhatsApp can confirm delivery.";
-    }
-  } catch(error) {
-    if(snapshot!==report) return;
-    if(error.name==="NotAllowedError") {
-      manualCaption=true;
-      sendFile.textContent="Share PDF only";
-      shareStatus.textContent="Check that the caption is copied, then tap Share PDF only. If sharing stays blocked, try your phone’s browser.";
-    } else shareStatus.textContent=error.name==="AbortError"?"Sharing cancelled.": "Sharing couldn’t start. Tap again or try your phone’s browser.";
-  } finally {
-    sendFile.disabled=false;
-  }
-});
+
 
 
 const recordsUrl = "https://sheets.googleapis.com/v4/spreadsheets/1aLia2WCRPfMYP88C7xBVVS8TecJVotvHp-RoKgfuSB8";
@@ -1362,6 +1365,11 @@ saveVisit.addEventListener("click",async()=>{
   } catch(error) { if(id===visitId) savedState.textContent=error.message; }
   finally {saving=false;saveVisit.disabled=!authToken;}
 });
+
+if(typeof location!=="undefined"){
+  if(location.hash.startsWith("#pdf1=")) showCustomer(location.hash.slice(6));
+  window.addEventListener("hashchange",()=>{if(location.hash.startsWith("#pdf1=")) location.reload();});
+}
 
 </script>
 </body>
