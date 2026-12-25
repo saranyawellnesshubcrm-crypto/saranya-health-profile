@@ -57,6 +57,11 @@ button{min-height:44px;padding:10px 18px;border:0;border-radius:5px;background:v
 .permission,.actions{display:flex;gap:10px;align-items:center;margin:16px 0}
 .permission input{width:18px;height:18px;min-height:18px;flex:none;accent-color:#245b49}
 .actions{flex-wrap:wrap}.actions button{background:#146346}button:disabled{opacity:.55;cursor:default}
+#sharing .actions button:not(#send-file){background:white;color:#146346;border:1px solid #146346}
+#send-file{display:inline-flex;align-items:center;justify-content:center;gap:9px}
+#send-file:before{content:"";width:18px;height:18px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2'%3E%3Ccircle cx='18' cy='5' r='3'/%3E%3Ccircle cx='18' cy='19' r='3'/%3E%3Ccircle cx='6' cy='12' r='3'/%3E%3Cpath d='M9 11l6-4M9 13l6 4'/%3E%3C/svg%3E")}
+#share-status{color:#184b38;font-weight:600}
+@media(max-width:600px){#sharing .actions button{width:100%}}
 .records{margin:16px 0;padding:12px;background:#f2f3e9;border-radius:6px}.records summary{cursor:pointer;color:#255047;font-weight:600}.records details{padding:9px 0;border-top:1px solid #ccc;overflow-wrap:anywhere}.records button{background:#245b49}</style>
 </head>
 <body>
@@ -128,10 +133,11 @@ button{min-height:44px;padding:10px 18px;border:0;border-radius:5px;background:v
 <details><summary>Preview WhatsApp message</summary><p id="message"></p></details>
 <label class="permission"><input type="checkbox" id="share-ok"> The customer agrees to receive these results via WhatsApp.</label>
 <div class="actions">
-<button type="button" id="send-file">Share PDF</button>
-<button type="button" id="chat">Open WhatsApp</button>
+<button type="button" id="send-file" aria-describedby="share-help">Share PDF + message</button>
+<button type="button" id="chat">WhatsApp text only</button>
+<button type="button" id="copy-message">Copy message</button>
 </div>
-<p class="note">Share PDF opens your device’s share menu. Choose WhatsApp and check the customer’s number. Some phones share only the file. Open WhatsApp prepares a text message in the customer’s chat.</p>
+<p class="note" id="share-help">Choose WhatsApp or WhatsApp Business on your device. Check your sending account and select the customer shown above. Review the PDF and caption before tapping Send. If the caption is missing, use Copy message and paste it in the chat.</p>
 <p id="share-status" role="status"></p>
 </section>
 
@@ -1034,6 +1040,8 @@ function messageText() {
 }
 function previewMessage() {
   if (!report) return;
+  sendFile.textContent="Share PDF + message";
+  delete sendFile.dataset.fileOnly;
   const number = mobile(report.data.cell);
   el("recipient").textContent=number ? "Customer · +"+number : "Enter a valid Cell number above. Include the country code outside India.";
   el("message").textContent=messageText();
@@ -1066,22 +1074,64 @@ el("chat").addEventListener("click",()=>{
   window.open("https://wa.me/"+number+"?text="+encodeURIComponent(messageText()),"_blank","noopener,noreferrer");
   shareStatus.textContent="Review the message in WhatsApp and tap Send. Attach the PDF separately if needed.";
 });
-el("send-file").addEventListener("click",async()=>{
+el("copy-message").addEventListener("click",async()=>{
   if(!readyToShare()) return;
-  const snapshot=report;
   try {
-    await logo.decode();
-    if(snapshot!==report) return;
-    const {blob,filename}=makeDocument(snapshot);
-    const file=new File([blob],filename,{type:"application/pdf"});
-    if(!navigator.share || !navigator.canShare?.({files:[file]})) {
-      shareStatus.textContent="File sharing is unavailable here. Download the PDF and attach it in the customer’s WhatsApp chat.";
+    await navigator.clipboard.writeText(messageText());
+    shareStatus.textContent="Message copied. Paste it into the customer’s WhatsApp chat.";
+  } catch {
+    el("message").parentElement.open=true;
+    shareStatus.textContent="Select and copy the message in the preview above.";
+  }
+});
+const sendFile=el("send-file");
+const noFiles="This browser cannot share PDFs. Try the link in your phone’s browser, or use WhatsApp text only and attach a downloaded PDF.";
+let prepared;
+function reportFile() {
+  const key=JSON.stringify([angleInput.value,outlineToggle.checked,reportContact()]);
+  if(prepared?.snapshot!==report || prepared.key!==key) {
+    const {blob,filename}=makeDocument(report);
+    prepared={snapshot:report,key,file:new File([blob],filename,{type:"application/pdf"})};
+  }
+  return prepared.file;
+}
+form.addEventListener("input",()=>{prepared=null;});
+el("share-ok").addEventListener("change",()=>{
+  prepared=null;
+  shareStatus.textContent="";
+  if(!el("share-ok").checked || !report) return;
+  if(!navigator.share) { shareStatus.textContent=noFiles; return; }
+  const snapshot=report;
+  logo.decode().then(()=>{
+    if(snapshot===report && el("share-ok").checked && coachField.value.trim()) reportFile();
+  }).catch(()=>{}); // Retry on click if the logo was still loading.
+});
+sendFile.addEventListener("click",async()=>{
+  if(!readyToShare()) return;
+  if(!navigator.share) { shareStatus.textContent=noFiles; return; }
+  const snapshot=report;
+  sendFile.disabled=true;
+  try {
+    if(!logo.complete || !logo.naturalWidth) await logo.decode();
+    if(snapshot!==report || !readyToShare()) return;
+    const files=[reportFile()];
+    const payload={files,text:messageText()};
+    if(navigator.canShare && !navigator.canShare({files})) {
+      shareStatus.textContent=noFiles;
       return;
     }
-    await navigator.share({files:[file],text:messageText()});
-    shareStatus.textContent="Check WhatsApp to confirm the recipient and message.";
+    if(navigator.canShare && !navigator.canShare(payload)) {
+      shareStatus.textContent="This device only supports the PDF alone. Copy the message first, then share the PDF and paste the message in WhatsApp.";
+      sendFile.textContent="Share PDF only";
+      if(!sendFile.dataset.fileOnly) {sendFile.dataset.fileOnly="true";return;}
+      delete payload.text;
+    }
+    await navigator.share(payload);
+    if(snapshot===report) shareStatus.textContent="Check WhatsApp for the PDF and caption. Only WhatsApp can confirm delivery.";
   } catch(error) {
-    shareStatus.textContent=error.name==="AbortError"?"Sharing cancelled.":"Couldn’t share the file. Download the PDF and attach it in WhatsApp.";
+    shareStatus.textContent=error.name==="AbortError"?"Sharing cancelled.": "Sharing couldn’t start. Tap again or try your phone’s browser.";
+  } finally {
+    sendFile.disabled=false;
   }
 });
 
